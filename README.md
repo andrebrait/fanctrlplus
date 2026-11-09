@@ -33,6 +33,7 @@ Configuration is done through a user-friendly interface, with custom thresholds,
   A PWM readback at least 10 percentage points below the target triggers a warning after 60 seconds or one fan-control interval, whichever is longer. A readback at least 10 percentage points above the target triggers a normal notice after an hour.
   A PWM mismatch alert also reports a substantial RPM response to a recent speed change when observed. This suggests, but does not prove, that the fan responded despite the PWM readback.
   The underspeed grace period restarts when the requested speed changes. Overspeed is measured across consecutive checks even when the target changes.
+- Shows beside a configured CPU or auxiliary sensor when its reading has not changed by even 1 °C for 6 hours while another source of the same fan moved by 10 °C or more: such a sensor may report a fixed placeholder (some boards fill ACPI thermal zones with 27.8 °C) rather than a measurement. A per-fan Frozen Sensors switch under Syslog & Alerts, on by default, also sends one Unraid warning per sensor per boot. Fan control is unchanged
 - Give each disk group, CPU rule, and auxiliary rule its own 2–8 point fan curve with linear or stepped control
 - Keep absolute point speeds when changing the normal output cap; optionally override that cap at an emergency temperature
 - Configure cooling hysteresis to avoid repeated speed changes near temperature boundaries
