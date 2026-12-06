@@ -66,7 +66,7 @@ source() {
   fi
   return $rc
 }
-logger() { :; }
+logger() { printf '%s\n' "${*: -1}" > "$FCP_TEST_TMP/log"; }
 sleep() {
   [[ "$1" == 4 ]] && return 0
   # One round of the fan loop: its end-of-round sleep is where it stops.
@@ -145,6 +145,12 @@ cpu_emergency_pwm="104"'
 # reads 0 or is not a number is a gap with the documented output (the curve at
 # 0 °C), and the latch survives it.
 write_cfg "$rule_latch"
+fresh 0
+echo 1 > "$tmp/pwm1_enable"
+echo 900 > "$tmp/fan1_input"
+run_manual 60000
+expect_equal "Manual Run [$custom] Temp=60°C (CPU) → PWM=255 → RPM=900 Readback=255 Enable=1 Mode=?" "$(cat "$tmp/log")" "Run Now logs the available controller readings."
+rm "$tmp/pwm1_enable" "$tmp/fan1_input"
 for gap in 0 n/a; do
   fresh 0
   run_manual 60000; expect_equal "0 255" "$rc $(cat "$tmp/pwm1")" "A hot reading latches the emergency."

@@ -159,14 +159,8 @@ if [[ "$controller" =~ pwm([0-9]+)$ ]]; then
   fan_index="${BASH_REMATCH[1]}"
   fan_path="$(dirname "$controller")/fan${fan_index}_input"
 fi
-if [[ -n "$fan_path" && -f "$fan_path" ]]; then
-  rpm=$(cat "$fan_path")
-else
-  rpm="?"
-fi
-
-label="[${custom}]"
-logger -t fanctrlplus2 "Manual Run $label Temp=${max_temp}°C $temp_origin → PWM=$pwm_val → RPM=$rpm"
+fcp_read_fan "$controller" "${fan_path:-}"
+logger -t fanctrlplus2 "Manual Run [$custom] Temp=${max_temp}°C $temp_origin → PWM=$pwm_val → $fcp_fan_log"
 
 echo "${max_temp} ${temp_origin}" > "/var/tmp/fanctrlplus2/temp_${plugin}_${custom}"
 

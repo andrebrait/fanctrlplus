@@ -21,8 +21,10 @@ const FCP_DIAG_LOG_LINE = '/^(?<time>(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|
 // The only messages that become events. A message must match one of these
 // whole; the named groups are the only text that can be read out of it, and
 // each is a number or an enum. A fan name is looked up, never copied.
+const FCP_DIAG_READBACK = ' Readback=(?<pwm_actual>\d{1,3}|\?) Enable=(?<pwm_enable>\d{1,9}|\?) Mode=(?<pwm_mode>\d|\?)';
 const FCP_DIAG_EVENTS = [
-    'pwm_write' => '/^(?<manual>Manual Run )?\[(?<name>[^\]\r\n]{1,255})\] Temp=(?<temp>-?\d{1,3}|\*)°C(?: \((?<src>CPU|Aux|Idle|Disk)(?:: [^)\r\n]{0,255})?\))? +→ PWM=(?<pwm>\d{1,3}) → RPM=(?<rpm>\d{1,5}|\?)?$/D',
+    'pwm_write' => '/^(?<manual>Manual Run )?\[(?<name>[^\]\r\n]{1,255})\] Temp=(?<temp>-?\d{1,3}|\*)°C(?: \((?<src>CPU|Aux|Idle|Disk)(?:: [^)\r\n]{0,255})?\))? +→ PWM=(?<pwm>\d{1,3}) → RPM=(?<rpm>\d{1,5}|\?)?(?:'.FCP_DIAG_READBACK.')?$/D',
+    'pwm_check' => '/^\[(?<name>[^\]\r\n]{1,255})\] PWM check → PWM=(?<pwm>\d{1,3}|\?) → RPM=(?<rpm>\d{1,5}|\?)'.FCP_DIAG_READBACK.'$/D',
     'pwm_write_failed' => '/^\[(?<name>[^\]\r\n]{1,255})\] Could not write PWM=(?<pwm>\d{1,3}) to \S+; keeping the previous output and trying again\.$/D',
     'curve_state_unavailable' => '/^\[(?<name>[^\]\r\n]{1,255})\] Curve state unavailable; continuing fan control with in-memory state\.$/D',
     'curve_state_unsaved' => '/^\[(?<name>[^\]\r\n]{1,255})\] Curve state could not be saved; keeping it in memory until it can\.$/D',
@@ -174,9 +176,15 @@ function fcp_diag_events(string $log, array $names): array {
             }
             if (array_key_exists('pwm', $m)) {
                 if ((int)$m['pwm'] > 255) continue 2;
-                $event['pwm'] = (int)$m['pwm'];
+                $event['pwm'] = $m['pwm'] === '?' ? null : (int)$m['pwm'];
             }
             if (array_key_exists('rpm', $m)) $event['rpm'] = $m['rpm'] !== null && ctype_digit($m['rpm']) ? (int)$m['rpm'] : null;
+            if (isset($m['pwm_actual'])) {
+                if ((int)$m['pwm_actual'] > 255) continue 2;
+                foreach (['pwm_actual', 'pwm_enable', 'pwm_mode'] as $key) {
+                    $event[$key] = $m[$key] === '?' ? null : (int)$m[$key];
+                }
+            }
             $events[] = $event;
             break;
         }
