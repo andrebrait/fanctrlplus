@@ -26,6 +26,15 @@ interval_sec="" interval="5" \
   actual=$(interval_seconds)
 expect_equal "300" "$actual" "A legacy minute config must be converted to seconds."
 
+# Hand-edited intervals with leading zeros still mean decimal.
+interval_sec="08" interval="" \
+  actual=$(interval_seconds)
+expect_equal "8" "$actual" "A zero-padded seconds interval must be returned in decimal."
+
+interval_sec="" interval="015" \
+  actual=$(interval_seconds)
+expect_equal "900" "$actual" "A zero-padded legacy minute interval must be interpreted in decimal."
+
 # Once saved in the new shape, the seconds value wins over the stale minutes.
 interval_sec="45" interval="5" \
   actual=$(interval_seconds)

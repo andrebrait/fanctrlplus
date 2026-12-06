@@ -61,7 +61,7 @@ sleep() {
     SECONDS=40
     echo "$FCP_TEST_TEMP2" > "$FCP_TEST_TMP/temp1_input"
   elif (( ticks == 2 )); then
-    SECONDS=80
+    SECONDS=$((SECONDS + ${FCP_TEST_WAIT:-60}))
   else
     exit 0
   fi
@@ -109,8 +109,17 @@ run 30000 40000 1000 3300 ''
 grep -q 'RPM changed from 1000 to 3300' "$tmp/notifications" || { echo 'The real loop did not report the responding fan.' >&2; exit 1; }
 [[ $(grep -c '^warning$' "$tmp/notifications") == 1 ]] || { echo 'The changing target caused an extra warning.' >&2; exit 1; }
 
-run 40000 30000 3300 1000 1
+FCP_TEST_WAIT=3600 run 40000 30000 3300 1000 1
+[[ $(grep -c '^normal$' "$tmp/notifications") == 1 ]] || { echo 'Overspeed did not send a normal notice.' >&2; exit 1; }
 grep -q 'RPM changed from 3300 to 1000' "$tmp/notifications" || { echo 'Leaving full speed reported as mode 0 lost the RPM baseline.' >&2; exit 1; }
+# A slower loop must use its configured interval instead of the 60-second floor.
+sed -i 's/interval_sec="30"/interval_sec="0120"/' "$tmp/fan.cfg"
+FCP_TEST_WAIT=90 run 30000 40000 1000 3300 ''
+[[ ! -e "$tmp/notifications" ]] || { echo 'Underspeed warned before the 120-second interval elapsed.' >&2; exit 1; }
+FCP_TEST_WAIT=125 run 30000 40000 1000 3300 ''
+grep -qx 'warning' "$tmp/notifications"
+sed -i 's/interval_sec="0120"/interval_sec="30"/' "$tmp/fan.cfg"
+
 # Catch controller drift and recovery even when the temperature and target stay fixed.
 sed -i 's/syslog="0"/syslog="1"/' "$tmp/fan.cfg"
 echo 0 > "$tmp/pwm1_mode"
