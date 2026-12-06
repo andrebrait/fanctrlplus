@@ -432,9 +432,9 @@ fcp_read_fan() {
 # Checks one fan, set to target (the PWM value last written, or empty before
 # any write succeeded; nct is 1 for a channel fcp_nct6687_msi_channel matched).
 # Sets fcp_faults to this round's problems as "key|subject|details" entries,
-# and fcp_ok to the keys seen to be fine. A key in neither could not be checked
-# this round. The fan's flag directory remembers that it has a tachometer,
-# across loop restarts.
+# and fcp_ok to the recovery keys seen to be fine. Both PWM mismatch
+# directions recover under the speed key. The fan's flag directory remembers
+# across loop restarts that it has a tachometer.
 fcp_check_fan() {
   local controller="$1" fan_input="$2" target="$3" nct="$4" dir="$5" want got
   fcp_read_fan "$controller" "$fan_input"
@@ -534,9 +534,8 @@ fcp_track_faults() {
     esac
     (( now - fcp_fault_since[$key] >= grace )) || continue
     if [[ -e "$flag" ]]; then
-      # An overspeed or older, directionless alert must not suppress a
-      # warning about inadequate cooling.
-      [[ "$key" == underspeed && "$(cat "$flag" 2>/dev/null)" != "$subject" ]] || continue
+      # Keep one PWM incident and allow an alert for a sustained reversal.
+      [[ "$flag" == "$dir/speed" && "$(cat "$flag" 2>/dev/null)" != "$subject" ]] || continue
     fi
     fcp_alerts_enabled || continue
     # Without a writable flag, every round would warn again.
@@ -557,7 +556,7 @@ fcp_track_faults() {
     # Alerts switched off: drop the incident without a notice.
     if fcp_alerts_enabled; then
       fcp_notify -i normal -s "Fan $name has recovered" \
-        -d "This earlier warning has cleared: Fan $name $(cat "$flag")." || continue
+        -d "This earlier alert has cleared: Fan $name $(cat "$flag")." || continue
     fi
     rm -f "$flag"
   done

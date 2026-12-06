@@ -242,7 +242,7 @@ round 239 speed
 expect_equal 0 "$(sent normal)" "A problem gone for less than 30 seconds has not recovered."
 round 240 speed
 expect_equal 1 "$(sent normal)" "A warned problem gone for 30 seconds sends a recovery notice."
-expect_equal 1 "$(sent 'This earlier warning has cleared: Fan Bay is running below its set speed.')" "The notice says which problem resolved."
+expect_equal 1 "$(sent 'This earlier alert has cleared: Fan Bay is running below its set speed.')" "The notice says which problem resolved."
 round 300 speed
 expect_equal 1 "$(sent normal)" "A recovery is announced once."
 
@@ -250,11 +250,16 @@ expect_equal 1 "$(sent normal)" "A recovery is announced once."
 mkdir -p "$tmp/overspeed"
 fcp_faults=("$overspeed") fcp_ok=()
 fcp_track_faults 0 Bay "$tmp/overspeed" 144 120
-fcp_track_faults 3599 Bay "$tmp/overspeed" 153 120
-expect_equal 0 "$(sent normal)" "Overspeed under an hour sends no notice."
-fcp_track_faults 3600 Bay "$tmp/overspeed" 161 120
+fcp_faults=() fcp_ok=(speed)
+fcp_track_faults 60 Bay "$tmp/overspeed" 144 120
+fcp_faults=("$overspeed") fcp_ok=()
+fcp_track_faults 120 Bay "$tmp/overspeed" 144 120
+fcp_track_faults 3719 Bay "$tmp/overspeed" 153 120
+expect_equal 0 "$(sent normal)" "After a healthy reading, a new overspeed stretch needs a full hour."
 fcp_track_faults 3720 Bay "$tmp/overspeed" 161 120
-expect_equal 1 "$(sent normal)" "Continuous overspeed sends one notice even when the target changes."
+expect_equal 1 "$(sent normal)" "Continuous overspeed sends a notice at one hour even when the target changes."
+fcp_track_faults 3725 Bay "$tmp/overspeed" 161 120
+expect_equal 1 "$(sent normal)" "An ongoing overspeed sends one notice."
 expect_equal 1 "$(sent 'Fan Bay is running above its set speed')" "The notice identifies overspeed."
 expect_equal 0 "$(sent warning)" "Overspeed does not send a warning."
 fcp_faults=("$underspeed") fcp_ok=()
@@ -263,10 +268,17 @@ fcp_track_faults 3849 Bay "$tmp/overspeed" 161 120
 expect_equal 0 "$(sent warning)" "A prior overspeed stretch does not age an underspeed warning."
 fcp_track_faults 3850 Bay "$tmp/overspeed" 161 120
 expect_equal 1 "$(sent warning)" "A prior overspeed notice does not suppress an underspeed warning."
-fcp_faults=() fcp_ok=(speed)
+fcp_faults=("$overspeed")
 fcp_track_faults 3860 Bay "$tmp/overspeed" 161 120
-fcp_track_faults 3890 Bay "$tmp/overspeed" 161 120
+fcp_track_faults 7459 Bay "$tmp/overspeed" 161 120
+expect_equal 1 "$(sent normal)" "Underspeed interrupts the overspeed clock."
+fcp_track_faults 7460 Bay "$tmp/overspeed" 161 120
+expect_equal 2 "$(sent normal)" "A prior underspeed warning does not suppress an hour of overspeed."
+fcp_faults=() fcp_ok=(speed)
+fcp_track_faults 7470 Bay "$tmp/overspeed" 161 120
+fcp_track_faults 7500 Bay "$tmp/overspeed" 161 120
 expect_equal 1 "$(sent 'Fan Bay has recovered')" "A change in direction leaves one speed incident to recover."
+expect_equal 1 "$(sent 'This earlier alert has cleared: Fan Bay is running above its set speed.')" "Recovery text also describes a normal notice."
 fcp_fault_since=() fcp_clear_since=() fcp_fault_target=''
 
 : > "$tmp/calls"
