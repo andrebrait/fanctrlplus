@@ -640,15 +640,19 @@ fcp_notify_missing() {
 # measurement; ACPI thermal zones reading 27.8 °C (3010 deci-kelvin) are a
 # common case. Such a sensor reads, so the missing-sensor warning above never
 # sees it, but a fan curve on it never moves. A CPU or aux sensor of a fan is
-# taken for one when its reading has not changed by even one degree for
-# fcp_frozen_window_seconds of this loop's own readings, while another source
-# of the same fan moved by fcp_frozen_swing degrees or more in that time. The
-# window is long enough for a room's ambient temperature to drift by a degree
-# over a day and spans several readings at the longest interval; the swing
-# keeps a steady sensor in a steady machine from counting. The conclusion is
-# only shown and, by the fan's "Frozen Sensors" switch (frozen_notify=0 in its
-# cfg), notified: fan control is unchanged.
-fcp_frozen_window_seconds=21600
+# taken for one when its reading, in the whole degrees the loop reads, has
+# not changed at all for fcp_frozen_window_seconds of this loop's own
+# readings, while another source of the same fan moved by fcp_frozen_swing
+# degrees or more in that time. Any change ends the stretch. A placeholder
+# never changes, so a long window only delays the conclusion, while a real
+# sensor can hold one whole degree for most of a day: on a NAS logged every
+# 10 s for 31 days, two NVMe drives held one reading for up to 19.6 hours
+# while the CPU moved by 10 degrees or more, so a 6-hour window took them for
+# frozen again and again; 2 days never did. The swing keeps a steady sensor
+# in a steady machine from counting. The conclusion is only shown and, by the
+# fan's "Frozen Sensors" switch (frozen_notify=0 in its cfg), notified: fan
+# control is unchanged.
+fcp_frozen_window_seconds=172800
 fcp_frozen_swing=10
 
 # Source -> "VALUE|SINCE|LAST": the reading of its current unchanged stretch,

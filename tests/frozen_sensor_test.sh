@@ -24,6 +24,8 @@ expect_equal() {
 
 hour=3600
 gap=300
+expect_equal 172800 "$fcp_frozen_window_seconds" \
+  "A sensor must read the same for 2 days: real NVMe drives held one reading for up to 19.6 hours."
 acpi=/sys/class/hwmon/hwmon2/temp1_input
 # One loop round at the given time: an Asustor NAS fan on its CPU sensor and
 # the ACPI thermal zone, which this board fills with 27.8 °C.
@@ -43,6 +45,14 @@ run() { # start end lo hi acpi
   done
 }
 
+# Measured on a NAS: an NVMe drive on one whole degree for 20 hours while
+# the CPU swings is a real sensor, not a conclusion.
+run 0 $(( 20 * hour )) 48 71 41
+expect_equal ';' "$(found)" "20 hours unchanged is not yet a conclusion."
+fcp_frozen_run=() fcp_frozen_range=()
+
+# The rest checks the rules on a 6-hour window, to keep the rounds few.
+fcp_frozen_window_seconds=$(( 6 * hour ))
 run 0 $(( 6 * hour - 120 )) 48 71 27
 expect_equal ';' "$(found)" "Under 6 hours unchanged is not yet a conclusion."
 round $(( 6 * hour )) 55 27
