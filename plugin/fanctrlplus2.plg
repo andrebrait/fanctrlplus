@@ -4,7 +4,7 @@
 <PLUGIN
   name="fanctrlplus2"
   author="ck9393 / andrebrait"
-  version="2026.11.24"
+  version="2026.12.06"
   launch="Settings/fanctrlplus2"
   pluginURL="https://raw.githubusercontent.com/andrebrait/fanctrlplus/main/plugin/fanctrlplus2.plg"
   min="6.9.0"
@@ -19,6 +19,19 @@
 
 <CHANGES>
 <![CDATA[
+### 2026.12.06
+
+## Fan speed alerts
+
+- When the controller reports PWM at least 10 percentage points below the target, the plugin warns after 60 seconds or one fan-control interval, whichever is longer.
+- When the reported PWM stays at least 10 percentage points above the target for an hour, the plugin sends a normal notice.
+- Controller-loss and stopped-fan warnings still use their 30-second delay. (#51)
+
+## Diagnostics
+
+Syslog and the diagnostics ZIP now record requested and actual PWM, controller mode, and RPM. Controller changes can be logged even while the target stays steady, which helps diagnose cases like #49. (#50)
+
+
 ### 2026.11.24
 
 ## Monitor only fans
@@ -43,19 +56,6 @@ This is software-based fan control, not independent thermal protection. Monitor 
 A new Footer switch for each fan, under Syslog & Alerts, shows that fan's speed and PWM percentage in the status bar at the bottom of every Unraid page, for example `1539 rpm (63%)`. Hover over a value to see the fan's name. The switch is off by default, and a change shows from the next page load.
 
 Dynamix System Temperature shows a fan's PWM percentage only when Dynamix Auto Fan is installed, and Auto Fan should not run alongside FanCtrl Plus 2, because both would drive the same PWM controllers. With this switch you can remove Auto Fan and still see fan speeds and percentages in the footer (#45).
-
-This is software-based fan control, not independent thermal protection. Monitor actual fan speeds and temperatures. Back up your settings before updating. If rolling back, reinstall the older plugin manifest and restore your backup; do not uninstall, because uninstalling deletes the configuration.
-
-
-### 2026.11.19
-
-## Fan control starts once every plugin has installed
-
-At boot, FanCtrl Plus 2 now starts fan control only after every plugin has installed. Fans on chips whose driver comes from another plugin, such as it87 or nct6687, no longer trigger "lost its PWM controller" and "recovered" notifications at every boot. A controller still missing then gets 5 more minutes before the plugin warns.
-
-## Fans stay on their own chip
-
-A fan is never moved to another chip. Controllers, labels, and CPU and auxiliary sensors still saved in the older /sys/class/hwmon/hwmonN form are converted once, on the first start after this update, to the chip holding that number at that start: the chip earlier releases were driving. A controller or sensor that is not detected, including one saved under a number that did not exist then, stays selected and is marked on the settings page, and saving asks first. Select it again once.
 
 This is software-based fan control, not independent thermal protection. Monitor actual fan speeds and temperatures. Back up your settings before updating. If rolling back, reinstall the older plugin manifest and restore your backup; do not uninstall, because uninstalling deletes the configuration.
 
@@ -112,16 +112,16 @@ exit 0
 </INLINE>
 </FILE>
 
-<FILE Name="/boot/config/plugins/fanctrlplus2/fanctrlplus2-2026.11.24-noarch-1.txz" Run="upgradepkg --install-new --reinstall">
-<URL>https://github.com/andrebrait/fanctrlplus/releases/download/2026.11.24/fanctrlplus2-2026.11.24-noarch-1.txz</URL>
-<SHA256>f62a300d212c9f3d428f5664bfa6612fec9a358010ce4ad4f7c3828a11faf68b</SHA256>
+<FILE Name="/boot/config/plugins/fanctrlplus2/fanctrlplus2-2026.12.06-noarch-1.txz" Run="upgradepkg --install-new --reinstall">
+<URL>https://github.com/andrebrait/fanctrlplus/releases/download/2026.12.06/fanctrlplus2-2026.12.06-noarch-1.txz</URL>
+<SHA256>d706d6749f24218dd43ec3fc5d55f5e90ad52060598a2778186562fe5ea02aeb</SHA256>
 </FILE>
 
 <FILE Run="/bin/bash">
 <INLINE>
 <![CDATA[
 for package in /boot/config/plugins/fanctrlplus2/fanctrlplus2-*.txz; do
-  [[ "$package" == "/boot/config/plugins/fanctrlplus2/fanctrlplus2-2026.11.24-noarch-1.txz" ]] || rm -f "$package"
+  [[ "$package" == "/boot/config/plugins/fanctrlplus2/fanctrlplus2-2026.12.06-noarch-1.txz" ]] || rm -f "$package"
 done
 
 src="/usr/local/emhttp/plugins/fanctrlplus2/scripts/rc.fanctrlplus2"
@@ -144,7 +144,7 @@ fi
 echo ""
 echo "------------------------------------------------"
 echo " FanCtrl Plus 2 is installed."
-echo " Version: 2026.11.24"
+echo " Version: 2026.12.06"
 echo "------------------------------------------------"
 echo ""
 exit 0
