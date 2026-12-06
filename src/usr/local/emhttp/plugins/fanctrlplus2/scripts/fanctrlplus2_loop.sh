@@ -239,9 +239,14 @@ while true; do
   fcp_check_fan "$controller" "$fan_path" "$check_target" "$nct6687_watch" "$fault_dir"
 
   # Log the first write, then meaningful target changes or a change in the
-  # controller's reported mode or fault state. RPM variation alone is routine.
+  # controller's reported mode or fault state. Record actual PWM changes during
+  # a mismatch even if the fault persists. RPM variation alone is routine.
   log_state="$fcp_pwm_enable/$fcp_pwm_mode"
-  for fault in "${fcp_faults[@]}"; do log_state+="/${fault%%|*}"; done
+  for fault in "${fcp_faults[@]}"; do
+    key="${fault%%|*}"
+    log_state+="/$key"
+    if [[ "$key" == speed ]]; then log_state+="/$fcp_pwm_actual"; fi
+  done
   log_enable="${syslog:-1}"
   if (( wrote && old_pwm == -1 )) || { [[ "$log_enable" == 1 ]] && (( wrote && (pwm_val - old_pwm >= 5 || old_pwm - pwm_val >= 5) )); }; then
     logger -t fanctrlplus2 "[$custom] Temp=${max_temp}°C $temp_origin → PWM=$pwm_val → $fcp_fan_log"

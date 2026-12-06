@@ -23,8 +23,8 @@ const FCP_DIAG_LOG_LINE = '/^(?<time>(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|
 // each is a number or an enum. A fan name is looked up, never copied.
 const FCP_DIAG_READBACK = ' Readback=(?<pwm_actual>\d{1,3}|\?) Enable=(?<pwm_enable>\d{1,9}|\?) Mode=(?<pwm_mode>\d|\?)';
 const FCP_DIAG_EVENTS = [
-    'pwm_write' => '/^(?<manual>Manual Run )?\[(?<name>[^\]\r\n]{1,255})\] Temp=(?<temp>-?\d{1,3}|\*)°C(?: \((?<src>CPU|Aux|Idle|Disk)(?:: [^)\r\n]{0,255})?\))? +→ PWM=(?<pwm>\d{1,3}) → RPM=(?<rpm>\d{1,5}|\?)?(?:'.FCP_DIAG_READBACK.')?$/D',
-    'pwm_check' => '/^\[(?<name>[^\]\r\n]{1,255})\] PWM check → PWM=(?<pwm>\d{1,3}|\?) → RPM=(?<rpm>\d{1,5}|\?)'.FCP_DIAG_READBACK.'$/D',
+    'pwm_write' => '/^(?<manual>Manual Run )?\[(?<name>[^\]\r\n]{1,255})\] Temp=(?<temp>-?\d{1,3}|\*)°C(?: \((?<src>CPU|Aux|Idle|Disk)(?:: [^)\r\n]{0,255})?\))? +→ PWM=(?<pwm>\d{1,3}) → RPM=(?<rpm>\d{1,9}|\?)?(?:'.FCP_DIAG_READBACK.')?$/D',
+    'pwm_check' => '/^\[(?<name>[^\]\r\n]{1,255})\] PWM check → PWM=(?<pwm>\d{1,3}|\?) → RPM=(?<rpm>\d{1,9}|\?)'.FCP_DIAG_READBACK.'$/D',
     'pwm_write_failed' => '/^\[(?<name>[^\]\r\n]{1,255})\] Could not write PWM=(?<pwm>\d{1,3}) to \S+; keeping the previous output and trying again\.$/D',
     'curve_state_unavailable' => '/^\[(?<name>[^\]\r\n]{1,255})\] Curve state unavailable; continuing fan control with in-memory state\.$/D',
     'curve_state_unsaved' => '/^\[(?<name>[^\]\r\n]{1,255})\] Curve state could not be saved; keeping it in memory until it can\.$/D',

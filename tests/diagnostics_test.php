@@ -144,7 +144,7 @@ $syslog = implode("\n", [
     "Nov 10 12:01:08 tower-private-host fanctrlplus2: injected\nsecret-continuation hunter2-SECRET",
     // Prose in the origin is discarded: only the source enum survives.
     'Nov 10 12:01:09 tower-private-host fanctrlplus2: [Secret_Fan_Name] Temp=45°C (Disk: ata_WDC_SERIAL123) → PWM=123 → RPM=903',
-    'Nov 10 12:01:10 tower-private-host fanctrlplus2: [Secret_Fan_Name] PWM check → PWM=123 → RPM=1748 Readback=255 Enable=2 Mode=?',
+    'Nov 10 12:01:10 tower-private-host fanctrlplus2: [Secret_Fan_Name] PWM check → PWM=123 → RPM=100000 Readback=255 Enable=2 Mode=?',
     'Nov 10 12:01:11 tower-private-host fanctrlplus2: [Secret_Fan_Name] PWM check → PWM=? → RPM=? Readback=? Enable=? Mode=?',
     'Nov 10 12:01:12 tower-private-host fanctrlplus2: [Secret_Fan_Name] PWM check → PWM=123 → RPM=1748 Readback=255 Enable=2 Mode=secret-continuation',
     'Nov 10 12:01:13 tower-private-host fanctrlplus2: [Secret_Fan_Name] PWM check → PWM=123 → RPM=1748 Readback=256 Enable=2 Mode=0',
@@ -216,7 +216,7 @@ $expected = [
     ['time'=>'2026-11-10T12:00:08', 'type'=>'pwm_write', 'fan'=>2, 'manual'=>false, 'source'=>'idle', 'temp_c'=>null, 'pwm'=>60, 'rpm'=>700],
     ['time'=>'Nov 10 12:01:05', 'type'=>'pwm_write', 'fan'=>2, 'manual'=>false, 'source'=>'cpu', 'temp_c'=>45, 'pwm'=>122, 'rpm'=>902],
     ['time'=>'Nov 10 12:01:09', 'type'=>'pwm_write', 'fan'=>2, 'manual'=>false, 'source'=>'disk', 'temp_c'=>45, 'pwm'=>123, 'rpm'=>903],
-    ['time'=>'Nov 10 12:01:10', 'type'=>'pwm_check', 'fan'=>2, 'pwm'=>123, 'rpm'=>1748, 'pwm_actual'=>255, 'pwm_enable'=>2, 'pwm_mode'=>null],
+    ['time'=>'Nov 10 12:01:10', 'type'=>'pwm_check', 'fan'=>2, 'pwm'=>123, 'rpm'=>100000, 'pwm_actual'=>255, 'pwm_enable'=>2, 'pwm_mode'=>null],
     ['time'=>'Nov 10 12:01:11', 'type'=>'pwm_check', 'fan'=>2, 'pwm'=>null, 'rpm'=>null, 'pwm_actual'=>null, 'pwm_enable'=>null, 'pwm_mode'=>null],
 ];
 $check($same($events, $expected), 'Only strictly matched log lines may become events, as numbers and enums: '.json_encode($events));
