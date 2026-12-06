@@ -28,13 +28,35 @@ source() {
     }
   fi
 }
-logger() { :; }
+logger() { printf '%s\n' "${*: -1}" >> "$FCP_TEST_TMP/log"; }
 sleep() {
   if [[ "$1" == 4 ]]; then
     (( ${ticks:-0} == 1 )) && echo "$FCP_TEST_RPM2" > "$FCP_TEST_TMP/fan1_input"
     return 0
   fi
   ticks=$((${ticks:-0} + 1))
+  if [[ ${FCP_TEST_DRIFT:-0} == 1 ]]; then
+    case "$ticks" in
+      1)
+        echo 120 > "$controller"
+        echo 1234 > "$FCP_TEST_TMP/fan1_input"
+        ;;
+      2)
+        echo 255 > "$controller"
+        echo 1748 > "$FCP_TEST_TMP/fan1_input"
+        ;;
+      3) ;;
+      4) echo 2 > "$controller_enable" ;;
+      5)
+        echo 1 > "$controller_enable"
+        echo 77 > "$controller"
+        echo 1000 > "$FCP_TEST_TMP/fan1_input"
+        ;;
+      6) echo 1 > "${controller}_mode" ;;
+      *) exit 0 ;;
+    esac
+    return 0
+  fi
   if (( ticks == 1 )); then
     SECONDS=40
     echo "$FCP_TEST_TEMP2" > "$FCP_TEST_TMP/temp1_input"
@@ -75,7 +97,7 @@ export fcp_notify_bin="$tmp/notify"
 # rpm1, and after its first write sees temp2 and, once settled, rpm2.
 run() {
   state
-  rm -f "$tmp/notifications" "$tmp/writes" "$tmp/pwm1_enable"
+  rm -f "$tmp/notifications" "$tmp/writes" "$tmp/pwm1_enable" "$tmp/log"
   echo "$1" > "$tmp/temp1_input"
   echo 0 > "$tmp/pwm1"
   echo "$3" > "$tmp/fan1_input"
@@ -89,6 +111,26 @@ grep -q 'RPM changed from 1000 to 3300' "$tmp/notifications" || { echo 'The real
 
 run 40000 30000 3300 1000 1
 grep -q 'RPM changed from 3300 to 1000' "$tmp/notifications" || { echo 'Leaving full speed reported as mode 0 lost the RPM baseline.' >&2; exit 1; }
+# Catch controller drift and recovery even when the temperature and target stay fixed.
+sed -i 's/syslog="0"/syslog="1"/' "$tmp/fan.cfg"
+echo 0 > "$tmp/pwm1_mode"
+FCP_TEST_DRIFT=1 run 30000 30000 1000 1000 1
+[[ $(cat "$tmp/writes") == 77 ]]
+cat > "$tmp/expected" <<LOG
+[$name] Temp=30°C (CPU) → PWM=77 → RPM=1000 Readback=77 Enable=1 Mode=0
+[$name] PWM check → PWM=77 → RPM=1234 Readback=120 Enable=1 Mode=0
+[$name] PWM check → PWM=77 → RPM=1748 Readback=255 Enable=1 Mode=0
+[$name] PWM check → PWM=77 → RPM=1748 Readback=255 Enable=2 Mode=0
+[$name] PWM check → PWM=77 → RPM=1000 Readback=77 Enable=1 Mode=0
+[$name] PWM check → PWM=77 → RPM=1000 Readback=77 Enable=1 Mode=1
+LOG
+diff -u "$tmp/expected" "$tmp/log"
+
+# Turning off routine syslog still permits the first write and skips later checks.
+sed -i 's/syslog="1"/syslog="0"/' "$tmp/fan.cfg"
+echo 0 > "$tmp/pwm1_mode"
+FCP_TEST_DRIFT=1 run 30000 30000 1000 1000 1
+diff -u <(head -n 1 "$tmp/expected") "$tmp/log"
 # A CPU sensor saved by its hwmon number is never read: another chip may hold it.
 mkdir -p "$tmp/class/hwmon/hwmon3"
 echo 40000 > "$tmp/class/hwmon/hwmon3/temp1_input"

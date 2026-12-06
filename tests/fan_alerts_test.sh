@@ -177,6 +177,14 @@ mkdir -p "$tmp/hw2" && echo 255 > "$tmp/hw2/pwm1" && echo 0 > "$tmp/hw2/fan1_inp
 fcp_check_fan "$tmp/hw2/pwm1" "$tmp/hw2/fan1_input" 255 0 "$spun"
 expect_equal '/controller mode speed' "/${fcp_ok[*]}${fcp_faults[*]}" "A fan moved to another controller does not inherit the old one's tachometer: 0 RPM is not judged."
 
+# Some drivers can report six-digit RPM values. They still establish that the
+# fan has spun, so a later zero counts as a stall.
+rm "$spun/.spun"
+fan 144 1 100000
+expect_equal '/controller mode speed stopped' "$(check 144)" "A high RPM still counts as spinning."
+fan 144 1 0
+expect_equal 'stopped;/controller mode speed' "$(check 144)" "A fan that reported a high RPM can still stall."
+
 # ===== fcp_track_faults =====
 printf '#!/bin/bash\nprintf "%%s\\n" "$@" >> "%s/calls"\n' "$tmp" > "$fcp_notify_bin"
 chmod +x "$fcp_notify_bin"

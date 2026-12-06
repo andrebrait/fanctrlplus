@@ -72,6 +72,7 @@ prev_hist_src=$(tail -n 1 "$hist_file" 2>/dev/null | cut -d'|' -f2)
 # Each is logged once per stretch, not every round.
 write_failing=0
 publish_failing=0
+prev_log_state=""
 
 while true; do
   # ===== Read every source first, outside the curve-state lock =====
@@ -231,29 +232,29 @@ while true; do
   fi
   prev_hist_src="$hist_src"
 
-  if (( wrote )); then
-    # Let the fan settle, then read its RPM back.
-    sleep 4
-    if [[ -n "$fan_path" && -f "$fan_path" ]]; then
-      rpm=$(cat "$fan_path")
-    else
-      rpm="?"
-    fi
-
-    # The first write is always logged; later ones when syslog is on and the
-    # change is at least 5.
-    label="[${custom}]"
-    log_enable="${syslog:-1}"
-    if [[ "$old_pwm" == -1 ]] || { [[ -z "$log_enable" || "$log_enable" == "1" ]] && (( pwm_val - old_pwm >= 5 || old_pwm - pwm_val >= 5 )); }; then
-      logger -t fanctrlplus2 "$label Temp=${max_temp}°C $temp_origin → PWM=$pwm_val → RPM=$rpm"
-    fi
-  fi
-
-  # Warn about lost control, a rejected speed, or a fan that stopped. Until a
-  # write has succeeded only the controller and its mode can be checked.
+  # Let a newly written speed settle before checking the controller and RPM.
+  (( wrote )) && sleep 4
   check_target=""
   (( prev_pwm >= 0 )) && check_target=$prev_pwm
   fcp_check_fan "$controller" "$fan_path" "$check_target" "$nct6687_watch" "$fault_dir"
+
+  # Log the first write, then meaningful target changes or a change in the
+  # controller's reported mode or fault state. Record actual PWM changes during
+  # a mismatch even if the fault persists. RPM variation alone is routine.
+  log_state="$fcp_pwm_enable/$fcp_pwm_mode"
+  for fault in "${fcp_faults[@]}"; do
+    key="${fault%%|*}"
+    log_state+="/$key"
+    if [[ "$key" == speed ]]; then log_state+="/$fcp_pwm_actual"; fi
+  done
+  log_enable="${syslog:-1}"
+  if (( wrote && old_pwm == -1 )) || { [[ "$log_enable" == 1 ]] && (( wrote && (pwm_val - old_pwm >= 5 || old_pwm - pwm_val >= 5) )); }; then
+    logger -t fanctrlplus2 "[$custom] Temp=${max_temp}°C $temp_origin → PWM=$pwm_val → $fcp_fan_log"
+  elif [[ "$log_enable" == 1 && "$log_state" != "$prev_log_state" ]]; then
+    logger -t fanctrlplus2 "[$custom] PWM check → PWM=${check_target:-?} → $fcp_fan_log"
+  fi
+  prev_log_state="$log_state"
+
   fcp_track_faults "$SECONDS" "$custom" "$fault_dir" "$check_target"
 
   # Configured sensors that each stay unread past the grace period: warn once.

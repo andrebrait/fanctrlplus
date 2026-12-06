@@ -122,7 +122,7 @@ $ok = 'Nov 10 12:00:0%d tower-private-host fanctrlplus2: ';
 $syslog = implode("\n", [
     sprintf($ok, 0).'[Secret_Fan_Name] Temp=45°C (CPU) → PWM=120 → RPM=900',
     sprintf($ok, 1).'Manual Run [Secret_Fan_Name] Temp=*°C  → PWM=102 → RPM=?',
-    sprintf($ok, 2).'[Secret_Fan_Name] Temp=39°C (Disk: Customer Archive) → PWM=90 → RPM=800',
+    sprintf($ok, 2).'[Secret_Fan_Name] Temp=39°C (Disk: Customer Archive) → PWM=90 → RPM=800 Readback=255 Enable=1 Mode=0',
     sprintf($ok, 3).'[Unconfigured_Customer_Fan] Temp=41°C (Aux) → PWM=70 → RPM=500',
     sprintf($ok, 4).'[Secret_Fan_Name] Could not write PWM=130 to '.$ctrl.'; keeping the previous output and trying again.',
     sprintf($ok, 5).'Started [Legacy] from /boot/config/plugins/fanctrlplus2/fanctrlplus2_Legacy.cfg',
@@ -144,6 +144,10 @@ $syslog = implode("\n", [
     "Nov 10 12:01:08 tower-private-host fanctrlplus2: injected\nsecret-continuation hunter2-SECRET",
     // Prose in the origin is discarded: only the source enum survives.
     'Nov 10 12:01:09 tower-private-host fanctrlplus2: [Secret_Fan_Name] Temp=45°C (Disk: ata_WDC_SERIAL123) → PWM=123 → RPM=903',
+    'Nov 10 12:01:10 tower-private-host fanctrlplus2: [Secret_Fan_Name] PWM check → PWM=123 → RPM=100000 Readback=255 Enable=2 Mode=?',
+    'Nov 10 12:01:11 tower-private-host fanctrlplus2: [Secret_Fan_Name] PWM check → PWM=? → RPM=? Readback=? Enable=? Mode=?',
+    'Nov 10 12:01:12 tower-private-host fanctrlplus2: [Secret_Fan_Name] PWM check → PWM=123 → RPM=1748 Readback=255 Enable=2 Mode=secret-continuation',
+    'Nov 10 12:01:13 tower-private-host fanctrlplus2: [Secret_Fan_Name] PWM check → PWM=123 → RPM=1748 Readback=256 Enable=2 Mode=0',
     '',
 ]);
 $put("$root/syslog", $syslog);
@@ -200,7 +204,7 @@ $check($watchChips[0]['fan_control_watchdog_present'] === true, 'The nct6687 wat
 $expected = [
     ['time'=>'Nov 10 12:00:00', 'type'=>'pwm_write', 'fan'=>2, 'manual'=>false, 'source'=>'cpu', 'temp_c'=>45, 'pwm'=>120, 'rpm'=>900],
     ['time'=>'Nov 10 12:00:01', 'type'=>'pwm_write', 'fan'=>2, 'manual'=>true, 'source'=>null, 'temp_c'=>null, 'pwm'=>102, 'rpm'=>null],
-    ['time'=>'Nov 10 12:00:02', 'type'=>'pwm_write', 'fan'=>2, 'manual'=>false, 'source'=>'disk', 'temp_c'=>39, 'pwm'=>90, 'rpm'=>800],
+    ['time'=>'Nov 10 12:00:02', 'type'=>'pwm_write', 'fan'=>2, 'manual'=>false, 'source'=>'disk', 'temp_c'=>39, 'pwm'=>90, 'rpm'=>800, 'pwm_actual'=>255, 'pwm_enable'=>1, 'pwm_mode'=>0],
     ['time'=>'Nov 10 12:00:03', 'type'=>'pwm_write', 'fan'=>null, 'manual'=>false, 'source'=>'aux', 'temp_c'=>41, 'pwm'=>70, 'rpm'=>500],
     ['time'=>'Nov 10 12:00:04', 'type'=>'pwm_write_failed', 'fan'=>2, 'pwm'=>130],
     ['time'=>'Nov 10 12:00:05', 'type'=>'started', 'fan'=>1],
@@ -212,6 +216,8 @@ $expected = [
     ['time'=>'2026-11-10T12:00:08', 'type'=>'pwm_write', 'fan'=>2, 'manual'=>false, 'source'=>'idle', 'temp_c'=>null, 'pwm'=>60, 'rpm'=>700],
     ['time'=>'Nov 10 12:01:05', 'type'=>'pwm_write', 'fan'=>2, 'manual'=>false, 'source'=>'cpu', 'temp_c'=>45, 'pwm'=>122, 'rpm'=>902],
     ['time'=>'Nov 10 12:01:09', 'type'=>'pwm_write', 'fan'=>2, 'manual'=>false, 'source'=>'disk', 'temp_c'=>45, 'pwm'=>123, 'rpm'=>903],
+    ['time'=>'Nov 10 12:01:10', 'type'=>'pwm_check', 'fan'=>2, 'pwm'=>123, 'rpm'=>100000, 'pwm_actual'=>255, 'pwm_enable'=>2, 'pwm_mode'=>null],
+    ['time'=>'Nov 10 12:01:11', 'type'=>'pwm_check', 'fan'=>2, 'pwm'=>null, 'rpm'=>null, 'pwm_actual'=>null, 'pwm_enable'=>null, 'pwm_mode'=>null],
 ];
 $check($same($events, $expected), 'Only strictly matched log lines may become events, as numbers and enums: '.json_encode($events));
 $longName = str_repeat('fan', 40);
@@ -228,7 +234,7 @@ foreach (['Secret_Fan_Name', 'Rack 7', 'private label', 'Customer', 'Archive', '
     $check(strpos($everything, $secretText) === false, "Private text '$secretText' must never appear in the bundle.");
 }
 $allowed = ['linear', 'stepped', 'usb', 'path', 'hwmon5', 'hwmon12', 'nct6775', 'msi_alt1', 'Y', 'cpu', 'aux', 'disk', 'idle',
-    'pwm_write', 'pwm_write_failed', 'started', 'stopped_all', 'stopped_control', 'manual_failed', 'curve_state_unavailable'];
+    'pwm_write', 'pwm_check', 'pwm_write_failed', 'started', 'stopped_all', 'stopped_control', 'manual_failed', 'curve_state_unavailable'];
 $strings = function ($value) use (&$strings) {
     if (is_string($value)) return [$value];
     $found = [];

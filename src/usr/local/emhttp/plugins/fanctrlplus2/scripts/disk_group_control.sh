@@ -409,7 +409,25 @@ fcp_response_start() {
 # way, so it is no loss of control while 255 is our target and the readback.
 # Leaving 255 writes mode 1 again; a driver refusing that still warns.
 fcp_manual_mode() {
-  [[ "$1" == 1 ]] || [[ "$1" == 0 && "$3" == 255 && "$(cat "$2" 2>/dev/null)" == 255 ]]
+  local mode="$1" controller="$2" target="$3"
+  [[ "$mode" == 1 ]] && return 0
+  [[ "$mode" == 0 && "$target" == 255 ]] || return 1
+  [[ "${4-$(cat "$controller" 2>/dev/null)}" == 255 ]]
+}
+
+# One sample for both the fault checks and syslog. Keep the fault checks'
+# raw inputs and log only numbers. Unavailable readings are logged as "?".
+fcp_read_fan() {
+  local actual='?' enable='?' mode='?' rpm='?'
+  fcp_pwm_actual=$(cat "$1" 2>/dev/null) || :
+  fcp_pwm_enable=$(cat "${1}_enable" 2>/dev/null) || :
+  fcp_pwm_mode=$(cat "${1}_mode" 2>/dev/null) || :
+  fcp_fan_rpm=$(cat "$2" 2>/dev/null) || :
+  if [[ "$fcp_pwm_actual" =~ ^(0|[1-9][0-9]{0,2})$ ]] && (( fcp_pwm_actual <= 255 )); then actual=$fcp_pwm_actual; fi
+  [[ "$fcp_pwm_enable" =~ ^[0-9]{1,9}$ ]] && enable=$fcp_pwm_enable
+  [[ "$fcp_pwm_mode" =~ ^[0-9]$ ]] && mode=$fcp_pwm_mode
+  [[ "$fcp_fan_rpm" =~ ^[0-9]{1,9}$ ]] && rpm=$fcp_fan_rpm
+  fcp_fan_log="RPM=$rpm Readback=$actual Enable=$enable Mode=$mode"
 }
 
 # Checks one fan, set to target (the PWM value last written, or empty before
@@ -419,7 +437,9 @@ fcp_manual_mode() {
 # this round. The fan's flag directory remembers that it has a tachometer,
 # across loop restarts.
 fcp_check_fan() {
-  local controller="$1" fan_input="$2" target="$3" nct="$4" dir="$5" mode actual rpm want got
+  local controller="$1" fan_input="$2" target="$3" nct="$4" dir="$5" want got
+  fcp_read_fan "$controller" "$fan_input"
+  local mode="$fcp_pwm_enable" actual="$fcp_pwm_actual" rpm="$fcp_fan_rpm"
   fcp_faults=()
   fcp_ok=()
   if [[ ! -e "$controller" ]]; then
@@ -430,9 +450,8 @@ fcp_check_fan() {
   # Something else drives the fan, so its speed and RPM say nothing about us.
   # An enable attribute that exists but cannot be read leaves all this unchecked.
   if [[ -e "${controller}_enable" ]]; then
-    mode=$(cat "${controller}_enable" 2>/dev/null)
     [[ -n "$mode" ]] || return
-    if ! fcp_manual_mode "$mode" "$controller" "$target"; then
+    if ! fcp_manual_mode "$mode" "$controller" "$target" "$actual"; then
       fcp_response_pending=''
       fcp_faults+=("mode|is no longer under FanCtrl Plus 2 control|${controller}_enable changed from manual (1) to $mode, so the BIOS or another program sets the fan speed. FanCtrl Plus 2 takes the fan back at its next speed change.")
       return
@@ -445,7 +464,6 @@ fcp_check_fan() {
   want=$(fcp_pwm_percent "$target")
   # Most drivers read back the value last written; a chip that ignores a
   # write, or a write that failed, reads back something else.
-  actual=$(cat "$controller" 2>/dev/null)
   if [[ "$actual" =~ ^[0-9]+$ ]]; then
     got=$(fcp_pwm_percent "$actual")
     if (( want - got >= 10 || got - want >= 10 )); then
@@ -461,7 +479,6 @@ fcp_check_fan() {
   # A fan without a tachometer always reads 0, so only a fan seen spinning on
   # this controller (.spun names it) can count as stopped; at a low speed it
   # may have stopped by design.
-  rpm=$(cat "$fan_input" 2>/dev/null)
   [[ "$rpm" =~ ^[0-9]+$ ]] || return
   if [[ ${fcp_response_pending:-} == "$target" && ${#fcp_faults[@]} -gt 0 ]] &&
      (( SECONDS - fcp_response_time >= 30 && rpm > 0 )); then
