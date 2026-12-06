@@ -1179,12 +1179,12 @@ $(function() {
       
       if (name === '') {
         valid = false;
-        errorMsg = 'Custom Name is required.';
+        errorMsg = 'Fan name is required.';
         return false;
       }
       if (!/^[A-Za-z0-9_]+$/.test(name)) {
         valid = false;
-        errorMsg = 'Custom Name can only contain letters, numbers, and underscores.';
+        errorMsg = 'Fan name can only contain letters, numbers, and underscores.';
         return false;
       }
 
@@ -1196,13 +1196,13 @@ $(function() {
 
       if (/temp_/i.test(name)) {
         valid = false;
-        errorMsg = 'Custom Name cannot contain "temp_".';
+        errorMsg = 'Fan name cannot contain "temp_".';
         return false;
       }
       
       if (namesSeen.has(name)) {
         valid = false;
-        errorMsg = `Custom Name "${name}" is already used.`;
+        errorMsg = `Fan name "${name}" is already used.`;
         duplicateFound = true;
         return false;
       }
@@ -1543,7 +1543,7 @@ $(function() {
 
     const label = btn.getAttribute('data-label');
     if (!label) {
-      alert("Custom Name is not configured, cannot refresh!");
+      alert("Fan name is not set, cannot refresh!");
       return;
     }
 
@@ -1751,7 +1751,7 @@ $(function() {
         Use the “Identify” feature to label physical fans, then assign appropriate names for clarity (e.g. Rear Fan, HDD Fan).
     </p>
 
-    <p><strong>Custom Name:</strong> This label will be used in logs, UI, and configuration files. Choose a clear name like “HDD_Bay” or “Rear” to identify each block. A valid name is required to save settings.</p>
+    <p><strong>Fan name:</strong> This label will be used in logs, UI, and configuration files. Choose a clear name like “HDD_Bay” or “Rear” to identify each block. A valid name is required to save settings. One block drives one fan header (PWM channel): fans on a splitter or hub share one block, and a fan on another header gets its own block through <strong>Add Fan</strong>.</p>
 
     <p><strong>Fan Control:</strong> Enables or disables the selected fan configuration. When disabled, temperature monitoring and fan speed control for that configuration will stop. 
         <strong>Monitor only</strong> never writes to the fan's PWM controller, so the BIOS or another program keeps control of it (a fan FanCtrl Plus 2 was driving goes back to the mode it had before FanCtrl Plus 2 took it; after updating from an earlier version, that can take a reboot); the Dashboard tile and the footer show its speed and PWM, even while fan control is stopped. Use it for a fan such as the CPU fan that you want to see but not control. Its temperature sources and curves are kept but not used.

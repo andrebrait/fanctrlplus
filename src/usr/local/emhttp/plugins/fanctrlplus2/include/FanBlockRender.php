@@ -227,11 +227,11 @@ function render_fan_block($cfg, $i, $pwms, $disks, $pwm_labels, $cpu_sensors, $a
 
       <table class="fcp-w-100">
         <tbody>
-        <!-- Custom Name -->
+        <!-- Fan name -->
         <tr>
-          <td class="fcp-help-cursor" 
-              title="Enter a unique name for this fan configuration. Avoid spaces or special characters.">
-            Custom Name
+          <td class="fcp-help-cursor"
+              title="A unique name for this fan, ex. HDDBay or Rear: letters, numbers and _ only. One block drives one fan header (PWM channel); fans on a splitter share it, and a fan on another header gets its own block through Add Fan.">
+            Fan name
           </td>
           <td>
             <div>
