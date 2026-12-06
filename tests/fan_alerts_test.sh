@@ -258,6 +258,7 @@ fcp_track_faults 3719 Bay "$tmp/overspeed" 153 120
 expect_equal 0 "$(sent normal)" "After a healthy reading, a new overspeed stretch needs a full hour."
 fcp_track_faults 3720 Bay "$tmp/overspeed" 161 120
 expect_equal 1 "$(sent normal)" "Continuous overspeed sends a notice at one hour even when the target changes."
+expect_equal 'is running above its set speed' "$(cat "$tmp/overspeed/speed" 2>/dev/null)" "Overspeed uses the same incident file as recovery."
 fcp_track_faults 3725 Bay "$tmp/overspeed" 161 120
 expect_equal 1 "$(sent normal)" "An ongoing overspeed sends one notice."
 expect_equal 1 "$(sent 'Fan Bay is running above its set speed')" "The notice identifies overspeed."

@@ -331,12 +331,12 @@ fcp_interval_default_seconds=120
 interval_seconds() {
   local secs="${interval_sec:-}"
 
-  if [[ ! "$secs" =~ ^[0-9]+$ ]] || (( secs <= 0 )); then
-    if [[ "${interval:-}" =~ ^[0-9]+$ ]] && (( interval > 0 )); then
-      secs=$((interval * 60))
-    else
-      secs=$fcp_interval_default_seconds
-    fi
+  if [[ "$secs" =~ ^[0-9]+$ ]] && (( 10#${secs} > 0 )); then
+    secs=$((10#${secs}))
+  elif [[ "${interval:-}" =~ ^[0-9]+$ ]] && (( 10#${interval} > 0 )); then
+    secs=$((10#${interval} * 60))
+  else
+    secs=$fcp_interval_default_seconds
   fi
 
   (( secs < fcp_interval_min_seconds )) && secs=$fcp_interval_min_seconds
