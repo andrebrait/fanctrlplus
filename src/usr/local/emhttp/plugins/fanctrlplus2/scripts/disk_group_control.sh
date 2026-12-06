@@ -383,9 +383,8 @@ fcp_notify() {
   timeout 30 "$fcp_notify_bin" -e "FanCtrl Plus 2" -l "/Settings/fanctrlplus2" "$@"
 }
 
-# Seconds a problem must last before it warns, and must stay gone before it
-# counts as recovered: longer than a fan takes to spin up or a chip takes to
-# apply a new speed, and long enough that a flapping problem does not spam.
+# Default warning grace and the recovery grace for all problems. PWM
+# mismatches have longer warning and notice delays in fcp_track_faults.
 fcp_fault_grace_seconds=30
 # Set above this share of full speed, a fan that spun before should spin. The
 # default Min Speed is 40%, where some fans stop by design.
@@ -466,12 +465,14 @@ fcp_check_fan() {
   # write, or a write that failed, reads back something else.
   if [[ "$actual" =~ ^[0-9]+$ ]]; then
     got=$(fcp_pwm_percent "$actual")
-    if (( want - got >= 10 || got - want >= 10 )); then
+    if (( want - got >= 10 )); then
       if (( nct && want > 60 && got <= 60 )); then
-        fcp_faults+=("speed|is not reaching its set speed|Set to $want% but the nct6687 controller reports $got%. On MSI boards this driver ignores system-fan speed changes unless its msi_fan_brute_force option is set. See the FanCtrl Plus 2 settings page.")
+        fcp_faults+=("underspeed|is running below its set speed|Set to $want% but the nct6687 controller reports $got%. On MSI boards this driver ignores system-fan speed changes unless its msi_fan_brute_force option is set. See the FanCtrl Plus 2 settings page.")
       else
-        fcp_faults+=("speed|is not reaching its set speed|Set to $want% but the controller reports $got%. The controller may be ignoring speed changes, or another program may be setting it.")
+        fcp_faults+=("underspeed|is running below its set speed|Set to $want% but the controller reports $got%. The controller may be ignoring speed changes, or another program may be setting it.")
       fi
+    elif (( got - want >= 10 )); then
+      fcp_faults+=("overspeed|is running above its set speed|Set to $want% but the controller reports $got%. The controller may be ignoring speed changes, or another program may be setting it.")
     else
       fcp_ok+=(speed)
     fi
@@ -501,19 +502,17 @@ fcp_check_fan() {
 declare -gA fcp_fault_since=() fcp_clear_since=()
 fcp_fault_target=''
 
-# Records fcp_check_fan's results for a fan. A problem lasting the grace
-# period sends one warning; once it has been fine for the grace period, one
-# notice says it recovered. A key that could not be checked restarts both
-# clocks. A warned problem's flag file holds its subject, so a loop restart
-# neither repeats the warning nor loses the recovery notice. The flag is
-# written only once the warning is sent, so a failed or interrupted warning
-# is tried again.
+# Once a problem lasts long enough, send an alert and keep its subject in a
+# flag so restarting the loop does not repeat it or lose its recovery notice.
+# Both PWM mismatch directions use the speed flag, and recover within tolerance.
+# An unchecked key restarts both clocks. A failed alert is tried again.
 fcp_track_faults() {
-  local now="$1" name="$2" dir="$3" fault key subject details flag
+  local now="$1" name="$2" dir="$3" target="${4:-}" tick="${5:-0}"
+  local fault key subject details flag grace importance
   local -A bad=() ok=()
-  if [[ "${4:-}" != "$fcp_fault_target" ]]; then
-    unset 'fcp_fault_since[speed]'
-    fcp_fault_target="${4:-}"
+  if [[ "$target" != "$fcp_fault_target" ]]; then
+    unset 'fcp_fault_since[underspeed]'
+    fcp_fault_target="$target"
   fi
   for key in "${fcp_ok[@]}"; do
     ok[$key]=1
@@ -523,13 +522,26 @@ fcp_track_faults() {
     IFS='|' read -r key subject details <<< "$fault"
     bad[$key]=1
     : "${fcp_fault_since[$key]:=$now}"
-    (( now - fcp_fault_since[$key] >= fcp_fault_grace_seconds )) || continue
-    flag="$dir/$key"
-    [[ -e "$flag" ]] && continue
+    grace=$fcp_fault_grace_seconds importance=warning flag="$dir/$key"
+    case "$key" in
+      underspeed)
+        grace=$(( tick > 60 ? tick : 60 ))
+        flag="$dir/speed"
+        ;;
+      overspeed)
+        grace=3600 importance=normal flag="$dir/speed"
+        ;;
+    esac
+    (( now - fcp_fault_since[$key] >= grace )) || continue
+    if [[ -e "$flag" ]]; then
+      # An overspeed or older, directionless alert must not suppress a
+      # warning about inadequate cooling.
+      [[ "$key" == underspeed && "$(cat "$flag" 2>/dev/null)" != "$subject" ]] || continue
+    fi
     fcp_alerts_enabled || continue
     # Without a writable flag, every round would warn again.
     [[ -d "$dir" && -w "$dir" ]] || continue
-    fcp_notify -i warning -s "Fan $name $subject" -d "$details" &&
+    fcp_notify -i "$importance" -s "Fan $name $subject" -d "$details" &&
       printf '%s' "$subject" > "$flag" 2>/dev/null
   done
   for key in "${!fcp_fault_since[@]}"; do

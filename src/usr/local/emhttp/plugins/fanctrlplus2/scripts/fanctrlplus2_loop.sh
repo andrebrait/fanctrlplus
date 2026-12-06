@@ -245,7 +245,7 @@ while true; do
   for fault in "${fcp_faults[@]}"; do
     key="${fault%%|*}"
     log_state+="/$key"
-    if [[ "$key" == speed ]]; then log_state+="/$fcp_pwm_actual"; fi
+    if [[ "$key" == underspeed || "$key" == overspeed ]]; then log_state+="/$fcp_pwm_actual"; fi
   done
   log_enable="${syslog:-1}"
   if (( wrote && old_pwm == -1 )) || { [[ "$log_enable" == 1 ]] && (( wrote && (pwm_val - old_pwm >= 5 || old_pwm - pwm_val >= 5) )); }; then
@@ -255,7 +255,8 @@ while true; do
   fi
   prev_log_state="$log_state"
 
-  fcp_track_faults "$SECONDS" "$custom" "$fault_dir" "$check_target"
+  tick=$(interval_seconds)
+  fcp_track_faults "$SECONDS" "$custom" "$fault_dir" "$check_target" "$tick"
 
   # Configured sensors that each stay unread past the grace period: warn once.
   fcp_track_missing "$SECONDS" "${unread[@]}"
@@ -263,5 +264,5 @@ while true; do
     fcp_notify_missing "$custom" "/var/tmp/${plugin}/sensor_missing_${custom}" "${fcp_missing_overdue[@]}"
   fi
 
-  sleep "$(interval_seconds)"
+  sleep "$tick"
 done

@@ -62,20 +62,20 @@ expect_equal '/controller mode speed stopped' "$(check 255)" "A fan at its set s
 expect_equal yes "$([[ -e "$spun/.spun" ]] && echo yes)" "A fan reporting RPM is remembered, across loop restarts, as having a tachometer."
 
 fan 120 1 1200
-expect_equal 'speed;/controller mode stopped' "$(check 255)" "A controller reading back far below the set speed is a problem."
+expect_equal 'underspeed;/controller mode stopped' "$(check 255)" "A controller reading back far below the set speed is a problem."
 fan 255 1 1200
-expect_equal 'speed;/controller mode stopped' "$(check 120)" "A controller reading back far above the set speed is a problem."
+expect_equal 'overspeed;/controller mode stopped' "$(check 120)" "A controller reading back far above the set speed is a problem."
 fan 230 1 1200
-expect_equal 'speed;/controller mode stopped' "$(check 255)" "A readback 10 points off is a problem."
+expect_equal 'underspeed;/controller mode stopped' "$(check 255)" "A readback 10 points off is a problem."
 fan 232 1 1200
 expect_equal '/controller mode speed stopped' "$(check 255)" "A readback 9 points below the target is within the tolerance."
 fan 255 1 1200
 expect_equal '/controller mode speed stopped' "$(check 232)" "A readback 9 points above the target is within the tolerance."
-expect_equal 'speed;/controller mode stopped' "$(check 230)" "A readback 10 points above the target is a problem."
+expect_equal 'overspeed;/controller mode stopped' "$(check 230)" "A readback 10 points above the target is a problem."
 fan 154 1 1200
 expect_equal '/controller mode speed stopped' "$(check 166)" "65% read back as 60% is within the general tolerance."
 expect_equal '/controller mode speed stopped' "$(check 176 1)" "An MSI mismatch of 9 points is within the tolerance."
-expect_equal 'speed;/controller mode stopped' "$(check 179 1)" "An MSI mismatch of 10 points is reported."
+expect_equal 'underspeed;/controller mode stopped' "$(check 179 1)" "An MSI mismatch of 10 points is reported."
 expect_equal '/controller mode speed stopped' "$(check 154 1)" "An nct6687 MSI fan set to 60% at 60% is fine."
 fan 155 1 1200
 expect_equal '/controller mode speed stopped' "$(check 166 1)" "An nct6687 MSI fan reading above 60% is not held."
@@ -191,7 +191,8 @@ chmod +x "$fcp_notify_bin"
 cfg_file="$tmp/fan.cfg"
 echo 'notify="1"' > "$cfg_file"
 dir="$tmp/faults" && mkdir -p "$dir"
-speed='speed|is not reaching its set speed|Set to 100% but the controller reports 47%.'
+underspeed='underspeed|is running below its set speed|Set to 100% but the controller reports 47%.'
+overspeed='overspeed|is running above its set speed|Set to 56% but the controller reports 100%.'
 stopped='stopped|has stopped|Set to 100% but the fan reports 0 RPM.'
 sent() { grep -c "^$1\$" "$tmp/calls"; }
 round() { # time, then problems ("key|subject|details") and keys seen fine
@@ -205,37 +206,35 @@ round() { # time, then problems ("key|subject|details") and keys seen fine
 }
 : > "$tmp/calls"
 mkdir -p "$tmp/transition"
-fcp_faults=("$speed") fcp_ok=()
-fcp_track_faults 0 Bay "$tmp/transition" 255
-fcp_track_faults 120 Bay "$tmp/transition" 132
-expect_equal 0 "$(sent warning)" "A change of target starts a fresh speed mismatch grace period."
-fcp_track_faults 150 Bay "$tmp/transition" 132
-expect_equal 1 "$(sent warning)" "A mismatch still present 30 seconds after the new target warns."
+fcp_faults=("$underspeed") fcp_ok=()
+fcp_track_faults 0 Bay "$tmp/transition" 255 120
+fcp_track_faults 120 Bay "$tmp/transition" 132 120
+fcp_track_faults 239 Bay "$tmp/transition" 132 120
+expect_equal 0 "$(sent warning)" "A change of target restarts the full 120-second underspeed grace period."
+fcp_track_faults 240 Bay "$tmp/transition" 132 120
+expect_equal 1 "$(sent warning)" "Underspeed warns after one tick when the tick exceeds 60 seconds."
 fcp_faults=() fcp_ok=(speed)
-fcp_track_faults 160 Bay "$tmp/transition" 130
-fcp_track_faults 180 Bay "$tmp/transition" 128
-fcp_track_faults 190 Bay "$tmp/transition" 126
+fcp_track_faults 250 Bay "$tmp/transition" 130 120
+fcp_track_faults 279 Bay "$tmp/transition" 128 120
+expect_equal 0 "$(sent normal)" "Underspeed recovery still takes 30 seconds."
+fcp_track_faults 280 Bay "$tmp/transition" 126 120
 expect_equal 1 "$(sent normal)" "Continuous healthy readback recovers even when targets change."
-fcp_faults=("$speed") fcp_ok=()
-fcp_track_faults 200 Bay "$tmp/transition" 126
-fcp_track_faults 230 Bay "$tmp/transition" 126
-expect_equal 2 "$(sent warning)" "A new mismatch after recovery warns again."
 fcp_fault_since=() fcp_clear_since=() fcp_fault_target=''
 : > "$tmp/calls"
 
-round 0 "$speed"
-round 29 "$speed"
-expect_equal 0 "$(sent warning)" "A problem shorter than 30 seconds does not warn."
-round 30 "$speed"
-expect_equal 1 "$(sent warning)" "A problem lasting 30 seconds warns."
-expect_equal 1 "$(sent 'Fan Bay is not reaching its set speed')" "The warning names the fan and the problem."
-round 60 "$speed"
+round 0 "$underspeed"
+round 59 "$underspeed"
+expect_equal 0 "$(sent warning)" "Underspeed under 60 seconds does not warn on a short tick."
+round 60 "$underspeed"
+expect_equal 1 "$(sent warning)" "Underspeed lasting 60 seconds warns."
+expect_equal 1 "$(sent 'Fan Bay is running below its set speed')" "The warning names the fan and the problem."
+round 70 "$underspeed"
 expect_equal 1 "$(sent warning)" "An ongoing problem warns once."
 fcp_fault_since=() fcp_clear_since=()
-round 70 "$speed"
-round 100 "$speed"
+round 80 "$underspeed"
+round 140 "$underspeed"
 expect_equal 1 "$(sent warning)" "A restarted loop does not repeat a warning already sent."
-round 110
+round 150
 round 200
 expect_equal 0 "$(sent normal)" "A problem that cannot be checked has not recovered."
 round 210 speed
@@ -243,9 +242,32 @@ round 239 speed
 expect_equal 0 "$(sent normal)" "A problem gone for less than 30 seconds has not recovered."
 round 240 speed
 expect_equal 1 "$(sent normal)" "A warned problem gone for 30 seconds sends a recovery notice."
-expect_equal 1 "$(sent 'This earlier warning has cleared: Fan Bay is not reaching its set speed.')" "The notice says which problem resolved."
+expect_equal 1 "$(sent 'This earlier warning has cleared: Fan Bay is running below its set speed.')" "The notice says which problem resolved."
 round 300 speed
 expect_equal 1 "$(sent normal)" "A recovery is announced once."
+
+: > "$tmp/calls"
+mkdir -p "$tmp/overspeed"
+fcp_faults=("$overspeed") fcp_ok=()
+fcp_track_faults 0 Bay "$tmp/overspeed" 144 120
+fcp_track_faults 3599 Bay "$tmp/overspeed" 153 120
+expect_equal 0 "$(sent normal)" "Overspeed under an hour sends no notice."
+fcp_track_faults 3600 Bay "$tmp/overspeed" 161 120
+fcp_track_faults 3720 Bay "$tmp/overspeed" 161 120
+expect_equal 1 "$(sent normal)" "Continuous overspeed sends one notice even when the target changes."
+expect_equal 1 "$(sent 'Fan Bay is running above its set speed')" "The notice identifies overspeed."
+expect_equal 0 "$(sent warning)" "Overspeed does not send a warning."
+fcp_faults=("$underspeed") fcp_ok=()
+fcp_track_faults 3730 Bay "$tmp/overspeed" 161 120
+fcp_track_faults 3849 Bay "$tmp/overspeed" 161 120
+expect_equal 0 "$(sent warning)" "A prior overspeed stretch does not age an underspeed warning."
+fcp_track_faults 3850 Bay "$tmp/overspeed" 161 120
+expect_equal 1 "$(sent warning)" "A prior overspeed notice does not suppress an underspeed warning."
+fcp_faults=() fcp_ok=(speed)
+fcp_track_faults 3860 Bay "$tmp/overspeed" 161 120
+fcp_track_faults 3890 Bay "$tmp/overspeed" 161 120
+expect_equal 1 "$(sent 'Fan Bay has recovered')" "A change in direction leaves one speed incident to recover."
+fcp_fault_since=() fcp_clear_since=() fcp_fault_target=''
 
 : > "$tmp/calls"
 round 400 "$stopped"
@@ -263,9 +285,9 @@ round 549 stopped
 expect_equal 0 "$(sent normal)" "A round that cannot check restarts the recovery clock."
 round 550 stopped
 expect_equal 1 "$(sent normal)" "Fine for 30 seconds in a row, the problem has recovered."
-round 600 "$speed"
-round 610 speed
-round 630 "$speed"
+round 600 "$stopped"
+round 610 stopped
+round 630 "$stopped"
 expect_equal 1 "$(sent warning)" "A problem that clears starts a new stretch, and one never warned about clears silently."
 
 : > "$tmp/calls"
@@ -306,16 +328,25 @@ round 990 stopped
 expect_equal 1 "$(sent normal)" "A recovery notice that failed to send is tried again on the next round."
 : > "$tmp/calls"
 fcp_fault_since=() fcp_clear_since=()
-fcp_faults=("$speed") fcp_ok=()
+fcp_faults=("$stopped") fcp_ok=()
 fcp_track_faults 1000 Bay "$tmp/nodir"
 fcp_track_faults 1030 Bay "$tmp/nodir"
 fcp_track_faults 1040 Bay "$tmp/nodir"
 expect_equal 0 "$(sent warning)" "Without a flag directory no warning is sent, so rounds cannot repeat it."
-round 1100 "$speed"
-round 1130 "$speed"
-rm -f "$dir/speed"
-round 1140 "$speed"
+round 1100 "$stopped"
+round 1130 "$stopped"
+rm -f "$dir/stopped"
+round 1140 "$stopped"
 expect_equal 2 "$(sent warning)" "A warning whose flag is missing, as after an interrupted send, is sent again."
+
+# A previous release wrote the same subject for both mismatch directions.
+: > "$tmp/calls"
+mkdir -p "$tmp/legacy_speed"
+printf '%s' 'is not reaching its set speed' > "$tmp/legacy_speed/speed"
+fcp_faults=("$underspeed") fcp_ok=()
+fcp_track_faults 0 Bay "$tmp/legacy_speed" 144 30
+fcp_track_faults 60 Bay "$tmp/legacy_speed" 144 30
+expect_equal 1 "$(sent warning)" "A legacy mismatch flag does not hide a new cooling warning."
 
 # ===== fcp_warn_not_started =====
 : > "$tmp/calls"
