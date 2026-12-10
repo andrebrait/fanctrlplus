@@ -71,7 +71,8 @@ function fcp_frozen_file(string $custom): string {
 
 // Sensors a fan's loop found reading the same for hours while another of the
 // fan's sources moved (fcp_track_frozen in disk_group_control.sh), keyed by
-// source: cpu, or an aux sensor. Each line is
+// source: "cpu:PATH" for the CPU sensor the loop read, or an aux sensor's
+// path. Each line is
 // "SOURCE|VALUE|SINCE|LAST|OTHER|LO|HI". A conclusion the loop has not
 // renewed for $stale seconds is left out: the loop is no longer running.
 function fcp_frozen_sensors(string $file, int $stale, ?int $now = null): array {

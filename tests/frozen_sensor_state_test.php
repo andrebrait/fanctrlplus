@@ -17,13 +17,13 @@ $now = 1800000000;
 $since = $now - 6 * 3600 - 600;
 file_put_contents("$root/frozen_Bay", implode("\n", [
     "$acpi|27|$since|$now|cpu|48|71",
-    "cpu|41|$since|$now|disk:0|30|42",
+    "cpu:/sys/class/hwmon/hwmon4/temp1_input|41|$since|$now|disk:0|30|42",
     "custom:old|30|$since|".($now - 3600).'|cpu|48|71',
     'garbage|line',
     "custom:x|27|$since|now|cpu|48|71",
 ])."\n");
 $frozen = fcp_frozen_sensors("$root/frozen_Bay", 540, $now);
-$check(array_keys($frozen) === [$acpi, 'cpu'], 'Only well-formed conclusions the loop renewed recently are shown, got '.json_encode(array_keys($frozen)));
+$check(array_keys($frozen) === [$acpi, 'cpu:/sys/class/hwmon/hwmon4/temp1_input'], 'Only well-formed conclusions the loop renewed recently are shown, got '.json_encode(array_keys($frozen)));
 $check(($frozen[$acpi]['lo'] ?? null) === 48 && ($frozen[$acpi]['hi'] ?? null) === 71 && ($frozen[$acpi]['other'] ?? '') === 'cpu', 'A conclusion keeps the source that moved and its range.');
 $check(fcp_frozen_sensors("$root/none", 540, $now) === [], 'A fan without a published file has no conclusion.');
 $check(fcp_frozen_file('Bay') === '/var/tmp/fanctrlplus2/frozen/Bay.found',
@@ -31,7 +31,7 @@ $check(fcp_frozen_file('Bay') === '/var/tmp/fanctrlplus2/frozen/Bay.found',
 $check(fcp_frozen_text($frozen[$acpi], 'CPU') === 'Unchanged at 27 °C for 6 h while CPU varied 48–71 °C: may be a fixed placeholder. Pick another sensor for this fan, ex. the CPU package or a board System sensor.',
     'The state says what was seen, for how long, and against what.');
 
-$cfg = ['file' => 'fanctrlplus2_Bay.cfg', 'custom' => 'Bay', 'cpu_enable' => '1', 'aux_enable' => '1',
+$cfg = ['file' => 'fanctrlplus2_Bay.cfg', 'custom' => 'Bay', 'service' => '1', 'cpu_enable' => '1', 'aux_enable' => '1',
     'cpu_sensor' => '/sys/class/hwmon/hwmon4/temp1_input', 'aux_sensor' => "$acpi,custom:ambient",
     'disk_group_count' => '1', 'disk_group_0_name' => 'NVMe', 'disk_group_0_disks' => 'nvme0'];
 $cpu = ['/sys/class/hwmon/hwmon4/temp1_input' => 'coretemp - Package id 0 (55°C)'];
@@ -45,6 +45,16 @@ $check(substr_count($block, 'fcp-sensor-state') === 2, 'A sensor without a concl
 $check(!str_contains(render_fan_block($cfg, 0, [], [], [], $cpu, $aux, []), 'fcp-sensor-state'), 'No conclusions, no state.');
 $check(!str_contains(render_fan_block(array_replace($cfg, ['aux_sensor' => 'custom:ambient']), 0, [], [], [], $cpu, $aux, $frozen), 'acpitz - temp1:'),
     'A sensor no longer selected for the fan shows no state.');
+// A conclusion about the CPU sensor the loop read is not shown beside a
+// replacement chosen since: the loop has not judged the new one yet.
+$replaced = render_fan_block(array_replace($cfg, ['cpu_sensor' => '/sys/class/hwmon/hwmon5/temp1_input']), 0, [], [], [], $cpu, $aux, $frozen);
+$check(!str_contains($replaced, 'Unchanged at 41 °C'), 'A conclusion about an earlier CPU sensor must not show beside its replacement.');
+$check(str_contains($replaced, 'acpitz - temp1: Unchanged at 27 °C'), 'The unchanged aux sensor keeps its state.');
+// Only a fan FanCtrl Plus 2 controls has a loop renewing its conclusions.
+foreach (['2' => 'Monitor only', '0' => 'Disabled'] as $service => $mode) {
+    $check(!str_contains(render_fan_block(array_replace($cfg, ['service' => $service]), 0, [], [], [], $cpu, $aux, $frozen), 'fcp-sensor-state'),
+        "A $mode fan shows no conclusion: no loop renews it.");
+}
 
 // The switch: one more column of the per-fan alert switches, on by default.
 $page = file_get_contents("$sourceRoot/fanctrlplus2.page");

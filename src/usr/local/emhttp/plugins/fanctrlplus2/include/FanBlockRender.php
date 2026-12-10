@@ -153,6 +153,9 @@ function fcp_saved_sensor_text(string $sensor): string {
 function render_fan_block($cfg, $i, $pwms, $disks, $pwm_labels, $cpu_sensors, $aux_sensors = [], $frozen = null) {
   $frozen ??= fcp_frozen_sensors(fcp_frozen_file((string)($cfg['custom'] ?? '')),
     2 * cfg_interval_seconds($cfg) + 300);
+  // Only a fan FanCtrl Plus 2 controls runs a loop that renews conclusions.
+  if (trim((string)($cfg['service'] ?? '')) !== '1') $frozen = [];
+  $frozen_cpu = $frozen['cpu:' . ($cfg['cpu_sensor'] ?? '')] ?? null;
   // Sources as the state beside a sensor names them, as in the fan's history.
   $aux_names = [];
   foreach ($aux_sensors as $entries) {
@@ -391,8 +394,8 @@ function render_fan_block($cfg, $i, $pwms, $disks, $pwm_labels, $cpu_sensors, $a
                 <option value="<?=htmlspecialchars($cfg['cpu_sensor'])?>" <?=$cpu_gone ? 'data-missing="CPU sensor"' : ''?> selected><?=htmlspecialchars(fcp_saved_sensor_text($cfg['cpu_sensor']))?></option>
               <?php endif; ?>
             </select>
-            <?php if (isset($frozen['cpu'])): ?>
-              <span class="fcp-sensor-state" role="status"><?=htmlspecialchars(fcp_frozen_text($frozen['cpu'], $source_name($frozen['cpu']['other'])))?></span>
+            <?php if ($frozen_cpu): ?>
+              <span class="fcp-sensor-state" role="status"><?=htmlspecialchars(fcp_frozen_text($frozen_cpu, $source_name($frozen_cpu['other'])))?></span>
             <?php endif; ?>
           </td>
         </tr>

@@ -768,9 +768,17 @@ fcp_frozen_load() {
 }
 
 # The conclusions, one fcp_frozen_found entry per line, for the settings page.
+# The CPU sensor is written as "cpu:PATH", the sensor this loop read: the page
+# shows a conclusion only beside the sensor it is about, not beside another
+# CPU sensor chosen since.
 fcp_frozen_publish() {
-  local file="$1" tmp="${1}.tmp.$$"
-  { (( ${#fcp_frozen_found[@]} )) && printf '%s\n' "${fcp_frozen_found[@]}"; } > "$tmp" 2>/dev/null
+  local file="$1" tmp="${1}.tmp.$$" found
+  {
+    for found in "${fcp_frozen_found[@]}"; do
+      [[ "$found" == cpu\|* ]] && found="cpu:${cpu_sensor:-}${found#cpu}"
+      printf '%s\n' "$found"
+    done
+  } > "$tmp" 2>/dev/null
   mv -f "$tmp" "$file" 2>/dev/null
 }
 

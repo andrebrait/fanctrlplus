@@ -105,6 +105,14 @@ printf 'run|cpu|x|1|2\nrange|cpu>a|1\n' > "$tmp/bad_state"
 fcp_frozen_load "$tmp/bad_state"
 expect_equal 0 "$(( ${#fcp_frozen_run[@]} + ${#fcp_frozen_range[@]} ))" "A damaged state file is ignored."
 
+# A CPU conclusion is published with the sensor the loop read, so the page
+# can tell it from a CPU sensor chosen since.
+cpu_sensor=/sys/class/hwmon/hwmon4/temp1_input
+fcp_frozen_found=("cpu|41|0|$(( 6 * hour ))|disk:0|30|42" "$acpi|27|0|$(( 6 * hour ))|cpu|48|71")
+fcp_frozen_publish "$tmp/published"
+expect_equal "cpu:$cpu_sensor|41|0|$(( 6 * hour ))|disk:0|30|42;$acpi|27|0|$(( 6 * hour ))|cpu|48|71;" "$(tr '\n' ';' < "$tmp/published")" \
+  "The published CPU conclusion names the CPU sensor it is about."
+
 # Fan Bay's state and fan state_Bay's conclusions are different files: they
 # once were both frozen_state_Bay, so a publish by one fan emptied the other's
 # tracking.
