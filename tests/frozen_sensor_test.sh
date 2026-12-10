@@ -139,33 +139,43 @@ cpu_sensor=/sys/class/hwmon/hwmon4/temp1_input
 conclusion="$acpi|27|0|$(( 6 * hour ))|cpu|48|71"
 sent() { grep -c '^-s$' "$tmp/calls" 2>/dev/null; }
 
-fcp_notify_frozen Bay "$tmp/flag" "$conclusion"
-fcp_notify_frozen Bay "$tmp/flag" "$conclusion"
+# One round of a freshly started loop (no earlier send attempts), waiting
+# for the background send to finish.
+notify_fresh() {
+  fcp_frozen_tried="" fcp_frozen_tries=0 fcp_frozen_next_try=0
+  fcp_notify_frozen "$1" "$2" 0 "${@:3}"
+  wait
+}
+
+notify_fresh Bay "$tmp/flag" "$conclusion"
+notify_fresh Bay "$tmp/flag" "$conclusion"
 expect_equal 1 "$(sent)" "A frozen sensor is warned about once per boot, by default."
 expect_equal 1 "$(grep -cF "$acpi has read 27 °C for 6 hours while the CPU sensor $cpu_sensor varied 48–71 °C." "$tmp/calls")" \
   "The warning names the sensor, how long, and what moved meanwhile."
-fcp_notify_frozen Bay "$tmp/flag" "cpu|27|0|$(( 6 * hour ))|disk:0|30|42"
+notify_fresh Bay "$tmp/flag" "cpu|27|0|$(( 6 * hour ))|disk:0|30|42"
 expect_equal 2 "$(sent)" "Another sensor of the same fan gets its own warning."
 cpu_sensor=/sys/class/hwmon/hwmon5/temp1_input
-fcp_notify_frozen Bay "$tmp/flag" "cpu|27|0|$(( 6 * hour ))|disk:0|30|42"
+notify_fresh Bay "$tmp/flag" "cpu|27|0|$(( 6 * hour ))|disk:0|30|42"
 expect_equal 3 "$(sent)" "A CPU sensor chosen later is warned about on its own."
-fcp_notify_frozen Bay "$tmp/flag" "cpu|27|0|$(( 6 * hour ))|disk:0|30|42"
+notify_fresh Bay "$tmp/flag" "cpu|27|0|$(( 6 * hour ))|disk:0|30|42"
 expect_equal 3 "$(sent)" "The same CPU sensor is still warned about only once."
 cpu_sensor=/sys/class/hwmon/hwmon4/temp1_input
 : > "$tmp/calls"
 echo 'frozen_notify="0"' > "$cfg_file"
-fcp_notify_frozen Bay "$tmp/off_flag" "$conclusion"
+notify_fresh Bay "$tmp/off_flag" "$conclusion"
 expect_equal 0 "$(sent)" "With the Frozen Sensors switch off, nothing is sent."
 echo 'notify="0"' > "$cfg_file"
-fcp_notify_frozen Bay "$tmp/off_flag" "$conclusion"
+notify_fresh Bay "$tmp/off_flag" "$conclusion"
 expect_equal 1 "$(sent)" "The switch is its own: Problem Alerts off does not silence it."
 : > "$tmp/calls"
 good_notify=$fcp_notify_bin fcp_notify_bin=false
-fcp_notify_frozen Bay "$tmp/retry_flag" "$conclusion"
+notify_fresh Bay "$tmp/retry_flag" "$conclusion"
 fcp_notify_bin=$good_notify
-fcp_notify_frozen Bay "$tmp/retry_flag" "$conclusion"
-expect_equal 1 "$(sent)" "A warning that failed to send is tried again on the next round."
-fcp_notify_frozen Bay "$tmp/missing/flag" "$conclusion"
+fcp_notify_frozen Bay "$tmp/retry_flag" 60 "$conclusion"; wait
+expect_equal 0 "$(sent)" "A failed send is not retried in the very next rounds."
+fcp_notify_frozen Bay "$tmp/retry_flag" "$fcp_frozen_retry_seconds" "$conclusion"; wait
+expect_equal 1 "$(sent)" "A warning that failed to send is tried again later."
+notify_fresh Bay "$tmp/missing/flag" "$conclusion"
 expect_equal 1 "$(sent)" "Without a flag file, no warning is sent, so rounds cannot repeat it."
 
 # Unraid's notify keys its archive by event and second, and returns success
@@ -183,8 +193,8 @@ mkdir -p "$tmp/archive"
 fcp_notify_bin="$tmp/unraid_notify"
 echo 'custom="Bay"' > "$cfg_file"
 two_sensors=("$conclusion" "custom:ambient|30|0|$(( 6 * hour ))|cpu|48|71")
-fcp_notify_frozen Bay "$tmp/same_second" "${two_sensors[@]}"
-fcp_notify_frozen Bay2 "$tmp/same_second2" "$conclusion"
+notify_fresh Bay "$tmp/same_second" "${two_sensors[@]}"
+notify_fresh Bay2 "$tmp/same_second2" "$conclusion"
 fcp_notify -i warning -s "Fan Bay has lost its PWM controller" -d "controller"
 expect_equal 3 "$(ls "$tmp/archive" | wc -l)" \
   "Warnings in the same second must not collide: per fan, and with the plugin's other alerts."
@@ -192,6 +202,27 @@ expect_equal 1 "$(grep -l "$acpi has read" "$tmp/archive"/*frozen_sensor_Bay-* |
 expect_equal 1 "$(grep -l "custom:ambient has read" "$tmp/archive"/*frozen_sensor_Bay-* | wc -l)" \
   "Sensors found in the same round share the fan's one warning, so none is recorded as sent without being sent."
 expect_equal "$acpi custom:ambient" "$(sort "$tmp/same_second" | tr '\n' ' ' | sed 's/ $//')" "Both sensors are recorded as sent."
+
+# A notify that hangs and fails (the real one is cut off after 30 s) must
+# not hold the fan loop: the send runs in the background, a failed one is
+# retried only fcp_frozen_retry_seconds later, and at most
+# fcp_frozen_notify_tries times.
+printf '#!/bin/bash\necho call >> "%s/slow_calls"\nsleep 3\nexit 1\n' "$tmp" > "$tmp/slow_notify"
+chmod +x "$tmp/slow_notify"
+fcp_notify_bin="$tmp/slow_notify"
+three=("$conclusion" "custom:ambient|30|0|$(( 6 * hour ))|cpu|48|71" "cpu|41|0|$(( 6 * hour ))|disk:0|30|42")
+fcp_frozen_tried="" fcp_frozen_tries=0 fcp_frozen_next_try=0
+started=${EPOCHREALTIME/[.,]/}
+fcp_notify_frozen Bay "$tmp/slow_sent" 0 "${three[@]}"
+took=$(( ${EPOCHREALTIME/[.,]/} - started ))
+expect_equal 1 "$(( took < 1000000 ))" "A slow notify must not hold the round (took ${took} us)."
+for t in 10 20 "$fcp_frozen_retry_seconds" $(( 2 * fcp_frozen_retry_seconds )) $(( 3 * fcp_frozen_retry_seconds )) $(( 4 * fcp_frozen_retry_seconds )); do
+  fcp_notify_frozen Bay "$tmp/slow_sent" "$t" "${three[@]}"
+done
+wait
+expect_equal 3 "$(wc -l < "$tmp/slow_calls")" \
+  "Three sensors failing to send make one attempt per retry period, three in all, not one per sensor per round."
+expect_equal 0 "$(wc -l < "$tmp/slow_sent")" "A failed send records no sensor as warned about."
 
 if (( failures > 0 )); then
   printf '%d frozen sensor assertion(s) failed.\n' "$failures" >&2

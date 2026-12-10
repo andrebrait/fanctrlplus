@@ -793,12 +793,22 @@ fcp_frozen_alerts_enabled() {
 # without sending, so a second warning with the same event in the same second
 # is lost. The event is this fan's own, "FanCtrl Plus 2 frozen sensor NAME":
 # no other fan's warning and none of this fan's other alerts share it. The
-# sent list names the sensors already warned about; a failed send adds none,
-# so a later round tries again.
+# sent list names the sensors already warned about; only a send that
+# succeeded adds to it.
+# The send runs in the background: notify may take up to its 30 s timeout,
+# and the next temperature read and PWM write must not wait for it. A fan's
+# sends start at least fcp_frozen_retry_seconds apart, longer than that
+# timeout, so two never overlap, and a set of sensors is tried at most
+# fcp_frozen_notify_tries times per loop start. The settings page shows the
+# conclusion whether or not the warning got through.
+fcp_frozen_notify_tries=3
+fcp_frozen_retry_seconds=600
+fcp_frozen_tried="" fcp_frozen_tries=0 fcp_frozen_next_try=0
+
 fcp_notify_frozen() {
-  local name="$1" sent="$2" found src value since last other lo hi key
+  local name="$1" sent="$2" now="$3" found src value since last other lo hi key
   local -a keys=() lines=()
-  shift 2
+  shift 3
   for found in "$@"; do
     IFS='|' read -r src value since last other lo hi <<< "$found"
     # The key names the physical sensor: "cpu" alone would stay listed
@@ -812,8 +822,16 @@ fcp_notify_frozen() {
   (( ${#keys[@]} )) || return 0
   fcp_frozen_alerts_enabled || return 0
   touch "$sent" 2>/dev/null || return 0
-  fcp_notify_event="FanCtrl Plus 2 frozen sensor $name" fcp_notify -i warning \
-    -s "Fan $name has a temperature sensor that does not change" \
-    -d "${lines[*]} A sensor that never changes may report a fixed value rather than a measurement. Fan control is unchanged; pick another sensor for this fan, ex. the CPU package or a board System sensor." &&
-    printf '%s\n' "${keys[@]}" >> "$sent"
+  if [[ "${keys[*]}" != "$fcp_frozen_tried" ]]; then
+    fcp_frozen_tried="${keys[*]}" fcp_frozen_tries=0
+  fi
+  (( fcp_frozen_tries < fcp_frozen_notify_tries && now >= fcp_frozen_next_try )) || return 0
+  fcp_frozen_tries=$(( fcp_frozen_tries + 1 ))
+  fcp_frozen_next_try=$(( now + fcp_frozen_retry_seconds ))
+  (
+    fcp_notify_event="FanCtrl Plus 2 frozen sensor $name" fcp_notify -i warning \
+      -s "Fan $name has a temperature sensor that does not change" \
+      -d "${lines[*]} A sensor that never changes may report a fixed value rather than a measurement. Fan control is unchanged; pick another sensor for this fan, ex. the CPU package or a board System sensor." &&
+      printf '%s\n' "${keys[@]}" >> "$sent"
+  ) &
 }

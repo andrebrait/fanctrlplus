@@ -290,7 +290,7 @@ while true; do
   fcp_frozen_save "$frozen_state" "$frozen_identity"
   fcp_frozen_publish "$(fcp_frozen_path "$custom" found)"
   if (( ${#fcp_frozen_found[@]} )); then
-    fcp_notify_frozen "$custom" "$(fcp_frozen_path "$custom" sent)" "${fcp_frozen_found[@]}"
+    fcp_notify_frozen "$custom" "$(fcp_frozen_path "$custom" sent)" "$frozen_now" "${fcp_frozen_found[@]}"
   fi
 
   sleep "$tick"
