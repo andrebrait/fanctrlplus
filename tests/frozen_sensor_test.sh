@@ -83,6 +83,18 @@ for (( t = 0; t <= 6 * hour; t += 120 )); do
 done
 expect_equal ';' "$(found)" "A source without a reading is no evidence."
 
+# A sensor below 0 °C reads as 0 °C (fcp_clamp_temp), whatever it does
+# there: moving from -9 to -1 °C while the CPU moves 40-50 °C is not frozen.
+cold="$tmp/cold_input"
+fcp_frozen_run=() fcp_frozen_range=()
+for (( t = 0; t <= 6 * hour; t += 120 )); do
+  printf '%s\n' "-$(( 9 - (t / 120) % 9 ))000" > "$cold"
+  reading=$(aux_temp_readings "$cold")
+  fcp_track_frozen "$t" "$gap" "cpu|$(( 40 + (t / 120) % 11 ))|1" "$reading|1"
+done
+expect_equal "$cold|0" "$reading" "The cold sensor reads as the 0 °C floor."
+expect_equal ';' "$(found)" "A reading at the 0 °C floor is not taken for a frozen sensor."
+
 # The tracking survives a loop restart, and is published for the page.
 fcp_frozen_run=() fcp_frozen_range=()
 run 0 $(( 4 * hour )) 48 71 27

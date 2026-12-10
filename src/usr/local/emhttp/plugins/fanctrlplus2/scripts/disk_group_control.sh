@@ -677,6 +677,10 @@ fcp_track_frozen() {
   for reading in "$@"; do
     IFS='|' read -r src temp watched <<< "$reading"
     [[ "$temp" =~ ^[0-9]+$ ]] || continue
+    # fcp_clamp_temp raises anything colder to the floor (0 °C), so a reading
+    # there says only "this cold or colder": it may hide a sensor that moved
+    # from -9 to -1 °C. It is neither judged nor taken as evidence.
+    (( temp <= ${fcp_temp_floor:-0} )) && continue
     temps[$src]=$temp
     [[ "$watched" == 1 ]] && judged[$src]=1
   done
