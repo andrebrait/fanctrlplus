@@ -168,6 +168,31 @@ expect_equal 1 "$(sent)" "A warning that failed to send is tried again on the ne
 fcp_notify_frozen Bay "$tmp/missing/flag" "$conclusion"
 expect_equal 1 "$(sent)" "Without a flag file, no warning is sent, so rounds cannot repeat it."
 
+# Unraid's notify keys its archive by event and second, and returns success
+# without sending when that archive exists (webGui/scripts/notify, "add").
+# This stub keeps that contract with every call in the same second.
+cat > "$tmp/unraid_notify" <<SH
+#!/bin/bash
+while getopts e:s:d:i:l: opt; do [[ \$opt == e ]] && event=\$OPTARG; [[ \$opt == d ]] && text=\$OPTARG; done
+archive="$tmp/archive/\${event// /_}-1800000000.notify"
+[[ -e "\$archive" ]] && exit 0
+printf '%s\n' "\$text" > "\$archive"
+SH
+chmod +x "$tmp/unraid_notify"
+mkdir -p "$tmp/archive"
+fcp_notify_bin="$tmp/unraid_notify"
+echo 'custom="Bay"' > "$cfg_file"
+two_sensors=("$conclusion" "custom:ambient|30|0|$(( 6 * hour ))|cpu|48|71")
+fcp_notify_frozen Bay "$tmp/same_second" "${two_sensors[@]}"
+fcp_notify_frozen Bay2 "$tmp/same_second2" "$conclusion"
+fcp_notify -i warning -s "Fan Bay has lost its PWM controller" -d "controller"
+expect_equal 3 "$(ls "$tmp/archive" | wc -l)" \
+  "Warnings in the same second must not collide: per fan, and with the plugin's other alerts."
+expect_equal 1 "$(grep -l "$acpi has read" "$tmp/archive"/*frozen_sensor_Bay-* | wc -l)" "The fan's warning names its first sensor."
+expect_equal 1 "$(grep -l "custom:ambient has read" "$tmp/archive"/*frozen_sensor_Bay-* | wc -l)" \
+  "Sensors found in the same round share the fan's one warning, so none is recorded as sent without being sent."
+expect_equal "$acpi custom:ambient" "$(sort "$tmp/same_second" | tr '\n' ' ' | sed 's/ $//')" "Both sensors are recorded as sent."
+
 if (( failures > 0 )); then
   printf '%d frozen sensor assertion(s) failed.\n' "$failures" >&2
   exit 1

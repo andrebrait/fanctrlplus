@@ -378,9 +378,10 @@ fcp_alerts_enabled() {
 }
 
 # Sends an Unraid notification (notify's -i, -s and -d options). A hung
-# notify must not stall fan control.
+# notify must not stall fan control. The event is "FanCtrl Plus 2" unless
+# fcp_notify_event names another (see fcp_notify_frozen).
 fcp_notify() {
-  timeout 30 "$fcp_notify_bin" -e "FanCtrl Plus 2" -l "/Settings/fanctrlplus2" "$@"
+  timeout 30 "$fcp_notify_bin" -e "${fcp_notify_event:-FanCtrl Plus 2}" -l "/Settings/fanctrlplus2" "$@"
 }
 
 # Default warning grace and the recovery grace for all problems. PWM
@@ -786,24 +787,33 @@ fcp_frozen_alerts_enabled() {
   (unset frozen_notify; source "${cfg_file:-}" >/dev/null 2>&1; [[ "${frozen_notify:-1}" != 0 ]])
 }
 
-# One Unraid warning per sensor per boot. The flag file on tmpfs lists the
-# sensors already warned about; a failed notification leaves a sensor out,
-# so the next round tries again.
+# One Unraid warning per fan for the sensors it has not warned about yet
+# this boot, all of them in one. Unraid's notify names its archive file after
+# the event and the second, and when that file exists it returns success
+# without sending, so a second warning with the same event in the same second
+# is lost. The event is this fan's own, "FanCtrl Plus 2 frozen sensor NAME":
+# no other fan's warning and none of this fan's other alerts share it. The
+# sent list names the sensors already warned about; a failed send adds none,
+# so a later round tries again.
 fcp_notify_frozen() {
-  local name="$1" flag="$2" found src value since last other lo hi hours key
+  local name="$1" sent="$2" found src value since last other lo hi key
+  local -a keys=() lines=()
   shift 2
   for found in "$@"; do
     IFS='|' read -r src value since last other lo hi <<< "$found"
-    # The flag names the physical sensor: "cpu" alone would stay flagged
+    # The key names the physical sensor: "cpu" alone would stay listed
     # after the fan is pointed at another CPU sensor.
     key=$src
     [[ "$src" == cpu ]] && key="cpu:${cpu_sensor:-}"
-    grep -qxF -- "$key" "$flag" 2>/dev/null && continue
-    fcp_frozen_alerts_enabled || return 0
-    touch "$flag" 2>/dev/null || return 0
-    hours=$(( (last - since) / 3600 ))
-    fcp_notify -i warning -s "Fan $name has a temperature sensor that does not change" \
-      -d "$(fcp_frozen_label "$src") has read $value °C for $hours hours while $(fcp_frozen_label "$other") varied $lo–$hi °C. It may report a fixed value rather than a measurement. Fan control is unchanged; pick another sensor for this fan, ex. the CPU package or a board System sensor." &&
-      printf '%s\n' "$key" >> "$flag"
+    grep -qxF -- "$key" "$sent" 2>/dev/null && continue
+    keys+=("$key")
+    lines+=("$(fcp_frozen_label "$src") has read $value °C for $(( (last - since) / 3600 )) hours while $(fcp_frozen_label "$other") varied $lo–$hi °C.")
   done
+  (( ${#keys[@]} )) || return 0
+  fcp_frozen_alerts_enabled || return 0
+  touch "$sent" 2>/dev/null || return 0
+  fcp_notify_event="FanCtrl Plus 2 frozen sensor $name" fcp_notify -i warning \
+    -s "Fan $name has a temperature sensor that does not change" \
+    -d "${lines[*]} A sensor that never changes may report a fixed value rather than a measurement. Fan control is unchanged; pick another sensor for this fan, ex. the CPU package or a board System sensor." &&
+    printf '%s\n' "${keys[@]}" >> "$sent"
 }
