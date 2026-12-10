@@ -4,7 +4,7 @@
 <PLUGIN
   name="fanctrlplus2"
   author="ck9393 / andrebrait"
-  version="2026.12.06"
+  version="2026.12.10"
   launch="Settings/fanctrlplus2"
   pluginURL="https://raw.githubusercontent.com/andrebrait/fanctrlplus/main/plugin/fanctrlplus2.plg"
   min="6.9.0"
@@ -19,6 +19,13 @@
 
 <CHANGES>
 <![CDATA[
+### 2026.12.10
+
+## Empty controller list
+
+When no PWM controller is found, the settings page now says why: the mainboard's fan and sensor chip driver is probably not loaded. It walks through **Settings → System Temp** step by step (note the current drivers, Detect, check the list, Save, Load drivers) and says what to do when Detect finds no fan chip. Thanks to @luuvasara. (#35)
+
+
 ### 2026.12.06
 
 ## Fan speed alerts
@@ -45,17 +52,6 @@ Fan Control gets a third choice, **Monitor only**. FanCtrl Plus 2 then shows tha
 
 - Footer entries now show Unraid's fan icon.
 - A new **Fan Names in Footer** switch under General Settings, off by default, adds each fan's name to its footer entry.
-
-This is software-based fan control, not independent thermal protection. Monitor actual fan speeds and temperatures. Back up your settings before updating. If rolling back, reinstall the older plugin manifest and restore your backup; do not uninstall, because uninstalling deletes the configuration.
-
-
-### 2026.11.23
-
-## Fan speeds in the status bar
-
-A new Footer switch for each fan, under Syslog & Alerts, shows that fan's speed and PWM percentage in the status bar at the bottom of every Unraid page, for example `1539 rpm (63%)`. Hover over a value to see the fan's name. The switch is off by default, and a change shows from the next page load.
-
-Dynamix System Temperature shows a fan's PWM percentage only when Dynamix Auto Fan is installed, and Auto Fan should not run alongside FanCtrl Plus 2, because both would drive the same PWM controllers. With this switch you can remove Auto Fan and still see fan speeds and percentages in the footer (#45).
 
 This is software-based fan control, not independent thermal protection. Monitor actual fan speeds and temperatures. Back up your settings before updating. If rolling back, reinstall the older plugin manifest and restore your backup; do not uninstall, because uninstalling deletes the configuration.
 
@@ -112,16 +108,16 @@ exit 0
 </INLINE>
 </FILE>
 
-<FILE Name="/boot/config/plugins/fanctrlplus2/fanctrlplus2-2026.12.06-noarch-1.txz" Run="upgradepkg --install-new --reinstall">
-<URL>https://github.com/andrebrait/fanctrlplus/releases/download/2026.12.06/fanctrlplus2-2026.12.06-noarch-1.txz</URL>
-<SHA256>d706d6749f24218dd43ec3fc5d55f5e90ad52060598a2778186562fe5ea02aeb</SHA256>
+<FILE Name="/boot/config/plugins/fanctrlplus2/fanctrlplus2-2026.12.10-noarch-1.txz" Run="upgradepkg --install-new --reinstall">
+<URL>https://github.com/andrebrait/fanctrlplus/releases/download/2026.12.10/fanctrlplus2-2026.12.10-noarch-1.txz</URL>
+<SHA256>caacf2e2104ea885bb4fa26d44c8b7f2072a7e7cf8684b8a8b99bc95c44a42b0</SHA256>
 </FILE>
 
 <FILE Run="/bin/bash">
 <INLINE>
 <![CDATA[
 for package in /boot/config/plugins/fanctrlplus2/fanctrlplus2-*.txz; do
-  [[ "$package" == "/boot/config/plugins/fanctrlplus2/fanctrlplus2-2026.12.06-noarch-1.txz" ]] || rm -f "$package"
+  [[ "$package" == "/boot/config/plugins/fanctrlplus2/fanctrlplus2-2026.12.10-noarch-1.txz" ]] || rm -f "$package"
 done
 
 src="/usr/local/emhttp/plugins/fanctrlplus2/scripts/rc.fanctrlplus2"
@@ -144,7 +140,7 @@ fi
 echo ""
 echo "------------------------------------------------"
 echo " FanCtrl Plus 2 is installed."
-echo " Version: 2026.12.06"
+echo " Version: 2026.12.10"
 echo "------------------------------------------------"
 echo ""
 exit 0
