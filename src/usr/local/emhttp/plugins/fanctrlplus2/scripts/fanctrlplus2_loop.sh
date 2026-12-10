@@ -86,6 +86,9 @@ publish_failing=0
 prev_log_state=""
 
 while true; do
+  # When this round began, for the frozen-sensor gap below.
+  fcp_frozen_clock
+  frozen_round_start=$fcp_frozen_now
   # ===== Read every source first, outside the curve-state lock =====
   # A slow or stalled sensor (a drive that does not answer smartctl, an aux
   # tool that hangs) must not keep a manual Run from the lock. Each source is
@@ -285,8 +288,10 @@ while true; do
   for g in "${!fcp_disk_temps[@]}"; do
     frozen_readings+=("disk:$g|${fcp_disk_temps[$g]}|0")
   done
-  printf -v frozen_now '%(%s)T' -1
-  fcp_track_frozen "$frozen_now" $(( 2 * tick + 60 )) "${frozen_readings[@]}"
+  fcp_frozen_clock
+  frozen_now=$fcp_frozen_now
+  fcp_frozen_gap "$tick" $(( frozen_now - frozen_round_start ))
+  fcp_track_frozen "$frozen_now" "$fcp_frozen_gap_seconds" "${frozen_readings[@]}"
   fcp_frozen_save "$frozen_state" "$frozen_identity"
   fcp_frozen_publish "$(fcp_frozen_path "$custom" found)"
   if (( ${#fcp_frozen_found[@]} )); then

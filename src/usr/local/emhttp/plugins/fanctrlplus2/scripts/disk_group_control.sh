@@ -663,6 +663,22 @@ declare -gA fcp_frozen_run=() fcp_frozen_range=()
 # This round's conclusions, "SOURCE|VALUE|SINCE|LAST|OTHER|LO|HI".
 fcp_frozen_found=()
 
+# The loop's clock for this tracking, in whole seconds (fcp_frozen_now).
+fcp_frozen_clock() {
+  printf -v fcp_frozen_now '%(%s)T' -1
+}
+
+# How long a source may go unread before its stretch starts over
+# (fcp_frozen_gap_seconds): two rounds, where a round is the interval's
+# sleep plus what this round took before tracking (WORK seconds: reading
+# the sensors, writing the controller and the 4 s it waits for the fan,
+# checking the fan). A source of a running loop is read once a round, so a
+# longer gap means the loop was not reading: stopped, restarted after a
+# while, or the machine was suspended.
+fcp_frozen_gap() {
+  fcp_frozen_gap_seconds=$(( 2 * ($1 + $2) ))
+}
+
 # Records one round of readings and sets fcp_frozen_found. The arguments after
 # the time and the gap are "SOURCE|TEMP|WATCHED" readings: every source that
 # gave one (cpu, each aux sensor, disk:<group>), WATCHED being 1 for the
