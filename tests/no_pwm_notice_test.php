@@ -18,7 +18,17 @@ $hint = fcp_no_pwm_notice([], $installed);
 $check(str_contains($hint, 'No PWM controllers found.'), 'The hint must say what is wrong.');
 $check(str_contains($hint, 'its driver is probably not loaded'), 'The hint must name the likely cause.');
 $check(str_contains($hint, '<a href="/Settings/TempSettings">Settings → System Temp</a>'), 'With System Temp installed, the hint must link to its page.');
-$check(preg_match('#<li><strong>Detect</strong>.*?Available drivers.*?</li><li>Check <strong>Available drivers</strong>.*?</li><li><strong>Save</strong>.*?</li><li><strong>Load drivers</strong>#s', $hint) === 1, 'The hint must give the steps in the order of that page: Detect, Available drivers, Save, Load drivers.');
+$check(preg_match('#<li>Note the drivers <strong>Available drivers</strong>.*?</li><li><strong>Detect</strong>.*?Available drivers.*?</li><li>Check <strong>Available drivers</strong>.*?</li><li><strong>Save</strong>.*?</li><li><strong>Load drivers</strong>#s', $hint) === 1, 'The hint must give the steps in the order of that page: note the list, Detect, Available drivers, Save, Load drivers.');
+// Detect replaces the field and Save replaces drivers.conf (System Temp's
+// TempSettings.page: detectModules() sets the field, save_modules() writes
+// the file), so a driver typed in by hand is lost unless it is added back.
+$check(str_contains($hint, 'Detect replaces that list, and Save replaces the saved one'), 'The hint must warn that Detect and Save replace the driver lists.');
+$check(str_contains($hint, 'add back any noted driver that Detect left out and that you still need'), 'The hint must say to keep the drivers still needed before saving.');
+// That page shows Unload drivers instead of Load drivers when every saved
+// module is already loaded.
+$check(str_contains($hint, 'If the button reads <strong>Unload drivers</strong> instead, every saved driver is already loaded'), 'The hint must say what the Unload drivers button means.');
+$readme = file_get_contents(__DIR__ . '/../README.md');
+$check(str_contains($readme, 'first note the drivers already listed') && str_contains($readme, 'Unload drivers'), 'The README must give the same steps as the notice.');
 $check(substr_count($hint, ' ex. ') >= 2, 'The steps must carry examples of what to expect.');
 $check(str_contains($hint, 'Saving alone does not load them'), 'The hint must say why Load drivers is needed after Save.');
 $check(!str_contains($hint, 'Install <strong>Dynamix System Temperature</strong>'), 'An installed plugin must not be offered for installation.');

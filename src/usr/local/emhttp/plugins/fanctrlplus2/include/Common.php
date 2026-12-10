@@ -427,10 +427,11 @@ function fcp_no_pwm_notice(array $pwms, string $system_temp_dir = FCP_SYSTEM_TEM
   $installed = is_dir($system_temp_dir);
   $page = $installed ? '<a href="/Settings/TempSettings">Settings → System Temp</a>' : 'Settings → System Temp';
   $steps = [
-    '<strong>Detect</strong>: looks for the board\'s sensor chips once and fills <strong>Available drivers</strong>, ex. <code>coretemp nct6775</code> on many ASRock and ASUS boards, <code>it87</code> on many Gigabyte boards.',
-    'Check <strong>Available drivers</strong>: a list with only <code>coretemp</code> (the CPU) means no fan chip was found; see below.',
-    '<strong>Save</strong>: stores the list, so the drivers load at every boot. Saving alone does not load them.',
-    '<strong>Load drivers</strong>: loads them now, without a reboot. Then reload this page.',
+    'Note the drivers <strong>Available drivers</strong> already lists: Detect replaces that list, and Save replaces the saved one with it.',
+    '<strong>Detect</strong>: looks for the board\'s sensor chips once and fills <strong>Available drivers</strong> with what it finds, ex. <code>coretemp nct6775</code> on many ASRock and ASUS boards, <code>it87</code> on many Gigabyte boards.',
+    'Check <strong>Available drivers</strong>: add back any noted driver that Detect left out and that you still need, ex. one you typed in yourself. A list with only <code>coretemp</code> (the CPU) means no fan chip was found; see below.',
+    '<strong>Save</strong>: stores the list as shown, so those drivers load at every boot. Saving alone does not load them.',
+    '<strong>Load drivers</strong>: loads them now, without a reboot. If the button reads <strong>Unload drivers</strong> instead, every saved driver is already loaded: leave it. Then reload this page.',
   ];
   return '<div class="fcp-asset-update-notice fcp-no-pwm-notice"><div>'
     . '<strong>No PWM controllers found.</strong> Fan headers are driven by the mainboard\'s fan and sensor chip, and its driver is probably not loaded, so there is nothing to offer here yet. '
