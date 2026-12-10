@@ -73,11 +73,14 @@ prev_hist_src=$(tail -n 1 "$hist_file" 2>/dev/null | cut -d'|' -f2)
 # The state is dropped when the fan is set to other sensors or disks.
 mkdir -p "$fcp_frozen_dir"
 frozen_state=$(fcp_frozen_path "$custom" state)
+frozen_found=$(fcp_frozen_path "$custom" found)
+frozen_sent=$(fcp_frozen_path "$custom" sent)
 frozen_identity="${cpu_sensor:-}|${aux_sensor:-}|${disks:-}"
 for curve_key in ${!disk_group_@}; do
   [[ "$curve_key" == *_disks ]] && frozen_identity+="|$curve_key=${!curve_key}"
 done
-fcp_frozen_load "$frozen_state" "$frozen_identity"
+frozen_id=$(fcp_frozen_identity "$frozen_identity")
+fcp_frozen_load "$frozen_state" "$frozen_id"
 
 # Whether the last controller write, and the last curve-state snapshot, failed.
 # Each is logged once per stretch, not every round.
@@ -292,10 +295,10 @@ while true; do
   frozen_now=$fcp_frozen_now
   fcp_frozen_gap "$tick" $(( frozen_now - frozen_round_start ))
   fcp_track_frozen "$frozen_now" "$fcp_frozen_gap_seconds" "${frozen_readings[@]}"
-  fcp_frozen_save "$frozen_state" "$frozen_identity"
-  fcp_frozen_publish "$(fcp_frozen_path "$custom" found)"
+  fcp_frozen_save "$frozen_state" "$frozen_id"
+  fcp_frozen_publish "$frozen_found"
   if (( ${#fcp_frozen_found[@]} )); then
-    fcp_notify_frozen "$custom" "$(fcp_frozen_path "$custom" sent)" "$frozen_now" "${fcp_frozen_found[@]}"
+    fcp_notify_frozen "$custom" "$frozen_sent" "$frozen_now" "${fcp_frozen_found[@]}"
   fi
 
   sleep "$tick"

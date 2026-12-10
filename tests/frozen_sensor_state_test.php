@@ -60,7 +60,7 @@ foreach (['2' => 'Monitor only', '0' => 'Disabled'] as $service => $mode) {
 $page = file_get_contents("$sourceRoot/fanctrlplus2.page");
 $logic = file_get_contents("$sourceRoot/include/FanctrlLogic.php");
 $update = file_get_contents("$sourceRoot/include/update.fanctrlplus2.php");
-$check(str_contains($page, '<th class="switch">Frozen Sensors</th>') && str_contains($page, "'frozen_notify' => '1'") && str_contains($page, "hasClass('frozen_notify-switch') ? 'frozen_notify'"),
+$check(str_contains($page, '<th class="switch">Frozen Sensors</th>') && str_contains($page, "'frozen_notify' => '1'") && str_contains($page, "['syslog', 'notify', 'frozen_notify', 'footer'].find("),
     'Syslog & Alerts must have a Frozen Sensors switch per fan, on by default.');
 $check((bool)preg_match("/case 'setfrozen_notify':\\s*case 'setfooter':\\s*\\\$key = substr\\(\\\$op, 3\\);/", $logic) && str_contains($logic, "'setfrozen_notify','setsyslog'"),
     'The switch must be saved under its own key, holding the configuration lock.');

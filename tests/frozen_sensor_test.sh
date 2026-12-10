@@ -98,24 +98,25 @@ expect_equal ';' "$(found)" "A reading at the 0 °C floor is not taken for a fro
 # The tracking survives a loop restart, and is published for the page.
 fcp_frozen_run=() fcp_frozen_range=()
 run 0 $(( 4 * hour )) 48 71 27
-fcp_frozen_save "$tmp/state" "cpu1|aux"
+fcp_frozen_save "$tmp/state" "$(fcp_frozen_identity "cpu1|aux")"
 fcp_frozen_run=() fcp_frozen_range=()
-fcp_frozen_load "$tmp/state" "cpu1|aux"
+fcp_frozen_load "$tmp/state" "$(fcp_frozen_identity "cpu1|aux")"
 run $(( 4 * hour + 120 )) $(( 6 * hour )) 48 71 27
 expect_equal "$acpi|27|0|$(( 6 * hour ))|cpu|48|71;" "$(found)" "A restarted loop must keep the hours already seen."
 fcp_frozen_publish "$tmp/frozen_Bay"
 expect_equal "$acpi|27|0|$(( 6 * hour ))|cpu|48|71" "$(cat "$tmp/frozen_Bay")" "The conclusion is published for the settings page."
-fcp_frozen_load "$tmp/state" "cpu2|aux"
+fcp_frozen_load "$tmp/state" "$(fcp_frozen_identity "cpu2|aux")"
 expect_equal 0 "$(( ${#fcp_frozen_run[@]} + ${#fcp_frozen_range[@]} ))" "Tracking recorded for other sensors is not carried over."
 fcp_frozen_load "$tmp/state"
 expect_equal 0 "$(( ${#fcp_frozen_run[@]} + ${#fcp_frozen_range[@]} ))" "Tracking without a matching identity is not carried over."
-fcp_frozen_load "$tmp/state" "cpu1|aux"
+fcp_frozen_load "$tmp/state" "$(fcp_frozen_identity "cpu1|aux")"
 round $(( 6 * hour + 120 )) 55 28
 fcp_frozen_publish "$tmp/frozen_Bay"
 expect_equal "" "$(cat "$tmp/frozen_Bay")" "A sensor that changed is no longer shown."
-printf 'run|cpu|x|1|2\nrange|cpu>a|1\n' > "$tmp/bad_state"
-fcp_frozen_load "$tmp/bad_state"
-expect_equal 0 "$(( ${#fcp_frozen_run[@]} + ${#fcp_frozen_range[@]} ))" "A damaged state file is ignored."
+# The header matches, so the records are read: the damaged ones are skipped.
+printf 'id|%s\nrun|cpu|x|1|2\nrange|cpu>a|1\nrun|good|41|1|2\n' "$(fcp_frozen_identity "cpu1|aux")" > "$tmp/bad_state"
+fcp_frozen_load "$tmp/bad_state" "$(fcp_frozen_identity "cpu1|aux")"
+expect_equal "good 0" "${!fcp_frozen_run[*]} ${#fcp_frozen_range[@]}" "Damaged records in a state file are skipped, good ones kept."
 
 # A CPU conclusion is published with the sensor the loop read, so the page
 # can tell it from a CPU sensor chosen since.
@@ -134,10 +135,10 @@ expect_equal "/var/tmp/fanctrlplus2/frozen/Bay.found" "$(fcp_frozen_dir=/var/tmp
   "The page reads the conclusions where the loop publishes them (fcp_frozen_file in Common.php)."
 fcp_frozen_run=() fcp_frozen_range=()
 run 0 $(( 4 * hour )) 48 71 27
-fcp_frozen_save "$(fcp_frozen_path Bay state)" "cpu1|aux"
+fcp_frozen_save "$(fcp_frozen_path Bay state)" "$(fcp_frozen_identity "cpu1|aux")"
 fcp_frozen_found=()
 fcp_frozen_publish "$(fcp_frozen_path state_Bay found)"
-fcp_frozen_load "$(fcp_frozen_path Bay state)" "cpu1|aux"
+fcp_frozen_load "$(fcp_frozen_path Bay state)" "$(fcp_frozen_identity "cpu1|aux")"
 expect_equal 2 "${#fcp_frozen_run[@]}" "Another fan's publish must not touch this fan's tracking."
 names=()
 for fan in Bay state_Bay; do for kind in state found sent; do names+=("$(fcp_frozen_path "$fan" "$kind")"); done; done

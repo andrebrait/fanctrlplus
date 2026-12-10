@@ -1289,8 +1289,7 @@ $(function() {
     $area.find('.switch-button-button').css('left', checked ? '12px' : '-1px');
 
     // Persist the relevant switch.
-    var fanKey = ['syslog', 'notify', 'footer'].find(function(k) { return $input.hasClass(k + '-switch'); })
-      || ($input.hasClass('frozen_notify-switch') ? 'frozen_notify' : '');
+    var fanKey = ['syslog', 'notify', 'frozen_notify', 'footer'].find(function(k) { return $input.hasClass(k + '-switch'); });
     if (fanKey) {
       saveFanSwitchState('set' + fanKey, $input.data('cfg'), checked);
     } else if ($input.hasClass('fcp-airflow-switch')) {

@@ -754,9 +754,10 @@ fcp_frozen_path() {
 
 # The tracking survives a loop restart (applying settings restarts every
 # loop) in a RAM file: "id|SUM", "run|SOURCE|VALUE|SINCE|LAST" and
-# "range|SOURCE>OTHER|LO|HI". The id stands for which sensors and disks the
-# fan is set to read (a second argument, any text): a stretch recorded for
-# other ones says nothing about these, so it is not carried over.
+# "range|SOURCE>OTHER|LO|HI". The id (the second argument of save and load)
+# is fcp_frozen_identity of which sensors and disks the fan is set to read,
+# computed once per loop start: a stretch recorded for other ones says
+# nothing about these, so it is not carried over.
 fcp_frozen_identity() {
   local sum
   sum=$(printf '%s' "$1" | cksum)
@@ -766,7 +767,7 @@ fcp_frozen_identity() {
 fcp_frozen_save() {
   local file="$1" key tmp="${1}.tmp.$$"
   {
-    printf 'id|%s\n' "$(fcp_frozen_identity "${2:-}")"
+    printf 'id|%s\n' "${2:-}"
     for key in "${!fcp_frozen_run[@]}"; do printf 'run|%s|%s\n' "$key" "${fcp_frozen_run[$key]}"; done
     for key in "${!fcp_frozen_range[@]}"; do printf 'range|%s|%s\n' "$key" "${fcp_frozen_range[$key]}"; done
   } > "$tmp" 2>/dev/null && mv -f "$tmp" "$file" 2>/dev/null
@@ -777,8 +778,8 @@ fcp_frozen_load() {
   fcp_frozen_run=()
   fcp_frozen_range=()
   [[ -f "$file" ]] || return 0
-  id=$(fcp_frozen_identity "${2:-}")
-  grep -qxF -- "id|$id" "$file" 2>/dev/null || return 0
+  id=${2:-}
+  [[ -n "$id" ]] && grep -qxF -- "id|$id" "$file" 2>/dev/null || return 0
   while IFS='|' read -r kind key rest; do
     case "$kind" in
       run)   [[ "$rest" =~ ^[0-9]+\|[0-9]+\|[0-9]+$ ]] && fcp_frozen_run[$key]=$rest ;;
