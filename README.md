@@ -64,6 +64,25 @@ FanCtrl Plus because both may control the same PWM devices. To migrate:
 
 Do not reinstall or run upstream FanCtrl Plus while FanCtrl Plus 2 is installed.
 
+## No PWM controllers listed
+
+Fan headers appear only once the driver for the mainboard's fan and sensor
+chip (for example `nct6775` or `it87`) is loaded. Unraid loads the drivers
+saved by the Dynamix System Temperature plugin; a saved list that holds only
+`coretemp` leaves the fan headers out. When no PWM controller is found, the
+settings page says so and walks through **Settings → System Temp** in its
+own order. **Detect** replaces the **Available drivers** list and **Save**
+replaces the saved one, so first note the drivers already listed. **Detect**
+fills **Available drivers**; add back any noted driver it left out that you
+still need (for example one you typed in yourself); a list with only
+`coretemp` means no fan chip was found; **Save** stores the list for every
+boot; **Load drivers** loads it now (if the button reads **Unload drivers**,
+every saved driver is already loaded). Then reload the page. If that plugin is
+not installed, install it from Apps first. If Detect finds no fan chip, a
+driver plugin from Apps may be needed (for example the Nuvoton NCT6687
+Driver for many MSI boards). FanCtrl Plus 2 itself
+does not load drivers or probe hardware ports.
+
 ## Fan curves
 
 Select **Edit fan curve** beside a temperature rule to open the dedicated editor.
