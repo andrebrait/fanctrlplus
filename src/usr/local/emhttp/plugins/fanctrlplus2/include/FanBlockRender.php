@@ -151,7 +151,7 @@ function fcp_saved_sensor_text(string $sensor): string {
 // $frozen: the fan's frozen-sensor conclusions (fcp_frozen_sensors), read
 // from its loop's runtime file when not given.
 function render_fan_block($cfg, $i, $pwms, $disks, $pwm_labels, $cpu_sensors, $aux_sensors = [], $frozen = null) {
-  $frozen ??= fcp_frozen_sensors('/var/tmp/fanctrlplus2/frozen_' . basename((string)($cfg['custom'] ?? '')),
+  $frozen ??= fcp_frozen_sensors(fcp_frozen_file((string)($cfg['custom'] ?? '')),
     2 * cfg_interval_seconds($cfg) + 300);
   // Sources as the state beside a sensor names them, as in the fan's history.
   $aux_names = [];

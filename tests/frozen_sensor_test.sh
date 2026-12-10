@@ -105,6 +105,24 @@ printf 'run|cpu|x|1|2\nrange|cpu>a|1\n' > "$tmp/bad_state"
 fcp_frozen_load "$tmp/bad_state"
 expect_equal 0 "$(( ${#fcp_frozen_run[@]} + ${#fcp_frozen_range[@]} ))" "A damaged state file is ignored."
 
+# Fan Bay's state and fan state_Bay's conclusions are different files: they
+# once were both frozen_state_Bay, so a publish by one fan emptied the other's
+# tracking.
+fcp_frozen_dir="$tmp/frozen"
+mkdir -p "$fcp_frozen_dir"
+expect_equal "/var/tmp/fanctrlplus2/frozen/Bay.found" "$(fcp_frozen_dir=/var/tmp/fanctrlplus2/frozen fcp_frozen_path Bay found)" \
+  "The page reads the conclusions where the loop publishes them (fcp_frozen_file in Common.php)."
+fcp_frozen_run=() fcp_frozen_range=()
+run 0 $(( 4 * hour )) 48 71 27
+fcp_frozen_save "$(fcp_frozen_path Bay state)" "cpu1|aux"
+fcp_frozen_found=()
+fcp_frozen_publish "$(fcp_frozen_path state_Bay found)"
+fcp_frozen_load "$(fcp_frozen_path Bay state)" "cpu1|aux"
+expect_equal 2 "${#fcp_frozen_run[@]}" "Another fan's publish must not touch this fan's tracking."
+names=()
+for fan in Bay state_Bay; do for kind in state found sent; do names+=("$(fcp_frozen_path "$fan" "$kind")"); done; done
+expect_equal 6 "$(printf '%s\n' "${names[@]}" | sort -u | wc -l)" "Each fan's state, conclusions and sent list are separate files."
+
 # A comparison source that stopped reporting: the stretch it moved in is still
 # what it did, so the conclusion stands and names the readings it had.
 fcp_frozen_run=() fcp_frozen_range=()

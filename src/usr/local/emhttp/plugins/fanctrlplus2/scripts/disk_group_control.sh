@@ -721,6 +721,16 @@ fcp_track_frozen() {
   done
 }
 
+# Each fan's frozen-sensor files, one directory for all: KIND is "state"
+# (the tracking), "found" (the conclusions, for the settings page) or "sent"
+# (the warnings already sent). A fan name holds only letters, digits, "_"
+# and "-", never ".", so no fan's file can be another fan's: "frozen_state_Bay"
+# was both fan Bay's state and fan state_Bay's conclusions.
+fcp_frozen_dir="${fcp_frozen_dir:-/var/tmp/fanctrlplus2/frozen}"
+fcp_frozen_path() {
+  printf '%s/%s.%s' "$fcp_frozen_dir" "$1" "$2"
+}
+
 # The tracking survives a loop restart (applying settings restarts every
 # loop) in a RAM file: "id|SUM", "run|SOURCE|VALUE|SINCE|LAST" and
 # "range|SOURCE>OTHER|LO|HI". The id stands for which sensors and disks the

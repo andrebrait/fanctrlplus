@@ -26,6 +26,8 @@ $frozen = fcp_frozen_sensors("$root/frozen_Bay", 540, $now);
 $check(array_keys($frozen) === [$acpi, 'cpu'], 'Only well-formed conclusions the loop renewed recently are shown, got '.json_encode(array_keys($frozen)));
 $check(($frozen[$acpi]['lo'] ?? null) === 48 && ($frozen[$acpi]['hi'] ?? null) === 71 && ($frozen[$acpi]['other'] ?? '') === 'cpu', 'A conclusion keeps the source that moved and its range.');
 $check(fcp_frozen_sensors("$root/none", 540, $now) === [], 'A fan without a published file has no conclusion.');
+$check(fcp_frozen_file('Bay') === '/var/tmp/fanctrlplus2/frozen/Bay.found',
+    'The page reads the conclusions from the loop\'s own directory (fcp_frozen_path in disk_group_control.sh).');
 $check(fcp_frozen_text($frozen[$acpi], 'CPU') === 'Unchanged at 27 °C for 6 h while CPU varied 48–71 °C: may be a fixed placeholder. Pick another sensor for this fan, ex. the CPU package or a board System sensor.',
     'The state says what was seen, for how long, and against what.');
 

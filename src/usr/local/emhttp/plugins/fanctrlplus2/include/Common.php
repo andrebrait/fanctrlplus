@@ -63,6 +63,12 @@ function fcp_parse_history_line(string $line): ?array {
     ];
 }
 
+// Where a fan's loop publishes its frozen-sensor conclusions: the "found"
+// file of fcp_frozen_path in disk_group_control.sh.
+function fcp_frozen_file(string $custom): string {
+    return '/var/tmp/fanctrlplus2/frozen/' . basename($custom) . '.found';
+}
+
 // Sensors a fan's loop found reading the same for hours while another of the
 // fan's sources moved (fcp_track_frozen in disk_group_control.sh), keyed by
 // source: cpu, or an aux sensor. Each line is
