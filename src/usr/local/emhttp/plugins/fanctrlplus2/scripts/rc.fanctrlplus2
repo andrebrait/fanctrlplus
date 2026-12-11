@@ -181,6 +181,12 @@ fanctrlplus2.start_now() {
   for dir in /var/tmp/$plugin/faults_*; do
     [[ -d "$dir" && -z "${names[${dir##*/faults_}]:-}" ]] && rm -rf "$dir"
   done
+  # And their frozen-sensor tracking, conclusions and sent list (NAME.KIND).
+  local file
+  for file in "$fcp_frozen_dir"/*.state "$fcp_frozen_dir"/*.found "$fcp_frozen_dir"/*.sent; do
+    file=${file##*/}
+    [[ -f "$fcp_frozen_dir/$file" && -z "${names[${file%.*}]:-}" ]] && rm -f "$fcp_frozen_dir/$file"
+  done
 
   # Start array_monitor.sh if it is not already running.
   script="/usr/local/emhttp/plugins/fanctrlplus2/scripts/array_monitor.sh"

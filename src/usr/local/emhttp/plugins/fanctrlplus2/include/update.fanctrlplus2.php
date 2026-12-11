@@ -276,10 +276,11 @@ foreach ($_POST['#file'] as $i => $file) {
     'interval'   => (string)max(1, (int)ceil($interval_seconds / 60)),
     'disks'      => $legacy_disks,
     'disk_group_count' => (string)$disk_group_count,
-    // Per-fan switches set outside this form: keep them. Syslog and alerts
-    // default on, the footer off.
+    // Per-fan switches set outside this form: keep them. Syslog and both
+    // alert switches default on, the footer off.
     'syslog'     => (string)($previous['syslog'] ?? '1'),
     'notify'     => (string)($previous['notify'] ?? '1'),
+    'frozen_notify' => (string)($previous['frozen_notify'] ?? '1'),
     'footer'     => (string)($previous['footer'] ?? '0'),
     'cpu_enable'    => $cpu_enable,
     'cpu_sensor'    => $cpu_sensor,

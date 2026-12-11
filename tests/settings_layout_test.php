@@ -66,7 +66,7 @@ if (!preg_match('/\.fcp-history-switch\s*\{\s*display:\s*none/', $css)) {
 
 // The per-fan Footer switch (#45): off by default, saved by its own op, and
 // read by the footer page and the endpoint it polls.
-if (!str_contains($page, "'footer' => '0'") || !str_contains($page, "['syslog', 'notify', 'footer'].find(")) {
+if (!str_contains($page, "'footer' => '0'") || !str_contains($page, "['syslog', 'notify', 'frozen_notify', 'footer'].find(")) {
   $failures[] = 'The Footer switch must default to off and save through its own op.';
 }
 $logic = file_get_contents($sourceRoot . '/include/FanctrlLogic.php');

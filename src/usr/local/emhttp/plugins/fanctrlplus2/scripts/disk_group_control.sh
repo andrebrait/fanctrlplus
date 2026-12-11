@@ -378,9 +378,10 @@ fcp_alerts_enabled() {
 }
 
 # Sends an Unraid notification (notify's -i, -s and -d options). A hung
-# notify must not stall fan control.
+# notify must not stall fan control. The event is "FanCtrl Plus 2" unless
+# fcp_notify_event names another (see fcp_notify_frozen).
 fcp_notify() {
-  timeout 30 "$fcp_notify_bin" -e "FanCtrl Plus 2" -l "/Settings/fanctrlplus2" "$@"
+  timeout 30 "$fcp_notify_bin" -e "${fcp_notify_event:-FanCtrl Plus 2}" -l "/Settings/fanctrlplus2" "$@"
 }
 
 # Default warning grace and the recovery grace for all problems. PWM
@@ -633,4 +634,241 @@ fcp_notify_missing() {
   fcp_notify -i warning -s "Fan $name has no reading from a configured sensor" \
     -d "No reading for at least $fcp_missing_grace_seconds seconds from: ${sensors%, }. The fan cannot react to these sensors while they are unread, and stays at its Idle or Min Speed when no other source has a reading." \
     || rm -f "$flag"
+}
+
+# ===== Configured sensors that never change =====
+# Some firmware fills a temperature register with a fixed value instead of a
+# measurement; ACPI thermal zones reading 27.8 °C (3010 deci-kelvin) are a
+# common case. Such a sensor reads, so the missing-sensor warning above never
+# sees it, but a fan curve on it never moves. A CPU or aux sensor of a fan is
+# taken for one when its reading, in the whole degrees the loop reads, has
+# not changed at all for fcp_frozen_window_seconds of this loop's own
+# readings, while another source of the same fan moved by fcp_frozen_swing
+# degrees or more in that time. Any change ends the stretch. A placeholder
+# never changes, so a long window only delays the conclusion, while a real
+# sensor can hold one whole degree for most of a day: on a NAS logged every
+# 10 s for 31 days, two NVMe drives held one reading for up to 19.6 hours
+# while the CPU moved by 10 degrees or more, so a 6-hour window took them for
+# frozen again and again; 2 days never did. The swing keeps a steady sensor
+# in a steady machine from counting. The conclusion is only shown and, by the
+# fan's "Frozen Sensors" switch (frozen_notify=0 in its cfg), notified: fan
+# control is unchanged.
+fcp_frozen_window_seconds=172800
+fcp_frozen_swing=10
+
+# Source -> "VALUE|SINCE|LAST": the reading of its current unchanged stretch,
+# when that began, and when it was last read. "SOURCE>OTHER" -> "LO|HI": how
+# far another source of the fan moved during that stretch.
+declare -gA fcp_frozen_run=() fcp_frozen_range=()
+# This round's conclusions, "SOURCE|VALUE|SINCE|LAST|OTHER|LO|HI".
+fcp_frozen_found=()
+
+# The loop's clock for this tracking, in whole seconds (fcp_frozen_now).
+fcp_frozen_clock() {
+  printf -v fcp_frozen_now '%(%s)T' -1
+}
+
+# How long a source may go unread before its stretch starts over
+# (fcp_frozen_gap_seconds): two rounds, where a round is the interval's
+# sleep plus what this round took before tracking (WORK seconds: reading
+# the sensors, writing the controller and the 4 s it waits for the fan,
+# checking the fan). A source of a running loop is read once a round, so a
+# longer gap means the loop was not reading: stopped, restarted after a
+# while, or the machine was suspended.
+fcp_frozen_gap() {
+  fcp_frozen_gap_seconds=$(( 2 * ($1 + $2) ))
+}
+
+# Records one round of readings and sets fcp_frozen_found. The arguments after
+# the time and the gap are "SOURCE|TEMP|WATCHED" readings: every source that
+# gave one (cpu, each aux sensor, disk:<group>), WATCHED being 1 for the
+# sensors that can be judged (CPU and aux). A source read again only after
+# more than gap seconds starts over: the loop was not running in between. Call
+# it in the loop's own shell, not in $(...): its state lives in these globals.
+fcp_track_frozen() {
+  local now="$1" gap="$2" reading src temp watched other value since last lo hi key best span
+  shift 2
+  local -A temps=() judged=()
+  fcp_frozen_found=()
+  for reading in "$@"; do
+    IFS='|' read -r src temp watched <<< "$reading"
+    [[ "$temp" =~ ^[0-9]+$ ]] || continue
+    # fcp_clamp_temp raises anything colder to the floor (0 °C), so a reading
+    # there says only "this cold or colder": it may hide a sensor that moved
+    # from -9 to -1 °C. It is neither judged nor taken as evidence.
+    (( temp <= ${fcp_temp_floor:-0} )) && continue
+    temps[$src]=$temp
+    [[ "$watched" == 1 ]] && judged[$src]=1
+  done
+  for src in "${!judged[@]}"; do
+    temp=${temps[$src]}
+    IFS='|' read -r value since last <<< "${fcp_frozen_run[$src]:-}"
+    if [[ "$value" != "$temp" ]] || (( now - last > gap )); then
+      value=$temp since=$now
+      for key in "${!fcp_frozen_range[@]}"; do
+        [[ "$key" == "$src>"* ]] && unset 'fcp_frozen_range[$key]'
+      done
+    fi
+    fcp_frozen_run[$src]="$value|$since|$now"
+    best=""
+    for other in "${!temps[@]}"; do
+      [[ "$other" == "$src" ]] && continue
+      IFS='|' read -r lo hi <<< "${fcp_frozen_range[$src>$other]:-}"
+      temp=${temps[$other]}
+      [[ -z "$lo" ]] || (( temp < lo )) && lo=$temp
+      [[ -z "$hi" ]] || (( temp > hi )) && hi=$temp
+      fcp_frozen_range[$src>$other]="$lo|$hi"
+    done
+    (( now - since >= fcp_frozen_window_seconds )) || continue
+    # The source that moved the most is the one named.
+    span=$(( fcp_frozen_swing - 1 ))
+    for key in "${!fcp_frozen_range[@]}"; do
+      [[ "$key" == "$src>"* ]] || continue
+      IFS='|' read -r lo hi <<< "${fcp_frozen_range[$key]}"
+      (( hi - lo > span )) || continue
+      span=$(( hi - lo ))
+      best="${key#"$src>"}|$lo|$hi"
+    done
+    [[ -n "$best" ]] && fcp_frozen_found+=("$src|$value|$since|$now|$best")
+  done
+  # A source not read for longer than the gap starts over anyway.
+  for src in "${!fcp_frozen_run[@]}"; do
+    IFS='|' read -r value since last <<< "${fcp_frozen_run[$src]}"
+    (( now - last > gap )) || continue
+    unset 'fcp_frozen_run[$src]'
+    for key in "${!fcp_frozen_range[@]}"; do
+      [[ "$key" == "$src>"* ]] && unset 'fcp_frozen_range[$key]'
+    done
+  done
+}
+
+# Each fan's frozen-sensor files, one directory for all: KIND is "state"
+# (the tracking), "found" (the conclusions, for the settings page) or "sent"
+# (the warnings already sent). A fan name holds only letters, digits, "_"
+# and "-", never ".", so no fan's file can be another fan's: "frozen_state_Bay"
+# was both fan Bay's state and fan state_Bay's conclusions.
+fcp_frozen_dir="${fcp_frozen_dir:-/var/tmp/fanctrlplus2/frozen}"
+fcp_frozen_path() {
+  printf '%s/%s.%s' "$fcp_frozen_dir" "$1" "$2"
+}
+
+# The tracking survives a loop restart (applying settings restarts every
+# loop) in a RAM file: "id|SUM", "run|SOURCE|VALUE|SINCE|LAST" and
+# "range|SOURCE>OTHER|LO|HI". The id (the second argument of save and load)
+# is fcp_frozen_identity of which sensors and disks the fan is set to read,
+# computed once per loop start: a stretch recorded for other ones says
+# nothing about these, so it is not carried over.
+fcp_frozen_identity() {
+  local sum
+  sum=$(printf '%s' "$1" | cksum)
+  printf '%s' "${sum%% *}"
+}
+
+fcp_frozen_save() {
+  local file="$1" key tmp="${1}.tmp.$$"
+  {
+    printf 'id|%s\n' "${2:-}"
+    for key in "${!fcp_frozen_run[@]}"; do printf 'run|%s|%s\n' "$key" "${fcp_frozen_run[$key]}"; done
+    for key in "${!fcp_frozen_range[@]}"; do printf 'range|%s|%s\n' "$key" "${fcp_frozen_range[$key]}"; done
+  } > "$tmp" 2>/dev/null && mv -f "$tmp" "$file" 2>/dev/null
+}
+
+fcp_frozen_load() {
+  local file="$1" kind key rest id
+  fcp_frozen_run=()
+  fcp_frozen_range=()
+  [[ -f "$file" ]] || return 0
+  id=${2:-}
+  [[ -n "$id" ]] && grep -qxF -- "id|$id" "$file" 2>/dev/null || return 0
+  while IFS='|' read -r kind key rest; do
+    case "$kind" in
+      run)   [[ "$rest" =~ ^[0-9]+\|[0-9]+\|[0-9]+$ ]] && fcp_frozen_run[$key]=$rest ;;
+      range) [[ "$rest" =~ ^[0-9]+\|[0-9]+$ ]] && fcp_frozen_range[$key]=$rest ;;
+    esac
+  done < "$file"
+}
+
+# The conclusions, one fcp_frozen_found entry per line, for the settings page.
+# The CPU sensor is written as "cpu:PATH", the sensor this loop read: the page
+# shows a conclusion only beside the sensor it is about, not beside another
+# CPU sensor chosen since.
+fcp_frozen_publish() {
+  local file="$1" tmp="${1}.tmp.$$" found
+  {
+    for found in "${fcp_frozen_found[@]}"; do
+      [[ "$found" == cpu\|* ]] && found="cpu:${cpu_sensor:-}${found#cpu}"
+      printf '%s\n' "$found"
+    done
+  } > "$tmp" 2>/dev/null
+  mv -f "$tmp" "$file" 2>/dev/null
+}
+
+# A source key as a notification names it.
+fcp_frozen_label() {
+  case "$1" in
+    cpu)    printf 'the CPU sensor %s' "${cpu_sensor:-}" ;;
+    disk:*) history_source_label "$1" ;;
+    *)      printf '%s' "$1" ;;
+  esac
+}
+
+fcp_frozen_alerts_enabled() {
+  (unset frozen_notify; source "${cfg_file:-}" >/dev/null 2>&1; [[ "${frozen_notify:-1}" != 0 ]])
+}
+
+# One Unraid warning per fan for the sensors it has not warned about yet
+# this boot, all of them in one. Unraid's notify names its archive file after
+# the event and the second, and when that file exists it returns success
+# without sending, so a second warning with the same event in the same second
+# is lost. The event is this fan's own, "FanCtrl Plus 2 frozen sensor NAME":
+# none of this fan's other alerts share it, and neither does another fan's
+# warning, except that notify turns "-" and spaces into "_" in the file name:
+# fans Bay-1 and Bay_1 would share it. The page only saves names of letters,
+# digits and "_"; only a restored backup can hold a "-". The sent list
+# names the sensors already warned about; only a send that succeeded adds
+# to it.
+# The send runs in the background: notify may take up to its 30 s timeout,
+# and the next temperature read and PWM write must not wait for it. A fan's
+# sends start at least fcp_frozen_retry_seconds apart, longer than that
+# timeout, so two never overlap, and a set of sensors is tried at most
+# fcp_frozen_notify_tries times per loop start. The settings page shows the
+# conclusion whether or not the warning got through.
+# The send is its own bash, not a subshell of the loop: a subshell keeps the
+# loop's command line, so the pkill -f that ends the loops on Apply
+# (fanctrlplus2.end_loops) ended it mid-send, after notify had gone out but
+# before the sent list was written, and the restarted loop sent it again.
+fcp_frozen_notify_tries=3
+fcp_frozen_retry_seconds=600
+fcp_frozen_tried="" fcp_frozen_tries=0 fcp_frozen_next_try=0
+
+fcp_notify_frozen() {
+  local name="$1" sent="$2" now="$3" found src value since last other lo hi key
+  local -a keys=() lines=()
+  shift 3
+  for found in "$@"; do
+    IFS='|' read -r src value since last other lo hi <<< "$found"
+    # The key names the physical sensor: "cpu" alone would stay listed
+    # after the fan is pointed at another CPU sensor.
+    key=$src
+    [[ "$src" == cpu ]] && key="cpu:${cpu_sensor:-}"
+    grep -qxF -- "$key" "$sent" 2>/dev/null && continue
+    keys+=("$key")
+    lines+=("$(fcp_frozen_label "$src") has read $value °C for $(( (last - since) / 3600 )) hours while $(fcp_frozen_label "$other") varied $lo–$hi °C.")
+  done
+  (( ${#keys[@]} )) || return 0
+  fcp_frozen_alerts_enabled || return 0
+  touch "$sent" 2>/dev/null || return 0
+  if [[ "${keys[*]}" != "$fcp_frozen_tried" ]]; then
+    fcp_frozen_tried="${keys[*]}" fcp_frozen_tries=0
+  fi
+  (( fcp_frozen_tries < fcp_frozen_notify_tries && now >= fcp_frozen_next_try )) || return 0
+  fcp_frozen_tries=$(( fcp_frozen_tries + 1 ))
+  fcp_frozen_next_try=$(( now + fcp_frozen_retry_seconds ))
+  fcp_notify_bin=$fcp_notify_bin fcp_notify_event="FanCtrl Plus 2 frozen sensor $name" \
+    bash -c "$(declare -f fcp_notify)"'
+      sent=$1 subject=$2 details=$3; shift 3
+      fcp_notify -i warning -s "$subject" -d "$details" && printf "%s\n" "$@" >> "$sent"' \
+    fcp-frozen-send "$sent" "Fan $name has a temperature sensor that does not change" \
+    "${lines[*]} A sensor that never changes may report a fixed value rather than a measurement. Fan control is unchanged; pick another sensor for this fan, ex. the CPU package or a board System sensor." \
+    "${keys[@]}" &
 }

@@ -68,6 +68,20 @@ hist_file="/var/tmp/${plugin}/history_${plugin}_${custom}"
 # does not flip the attribution of an ongoing PWM tie (see history_pick_source).
 prev_hist_src=$(tail -n 1 "$hist_file" 2>/dev/null | cut -d'|' -f2)
 
+# Sensors that have read the same for hours (fcp_track_frozen), carried over
+# from before a restart.
+# The state is dropped when the fan is set to other sensors or disks.
+mkdir -p "$fcp_frozen_dir"
+frozen_state=$(fcp_frozen_path "$custom" state)
+frozen_found=$(fcp_frozen_path "$custom" found)
+frozen_sent=$(fcp_frozen_path "$custom" sent)
+frozen_identity="${cpu_sensor:-}|${aux_sensor:-}|${disks:-}"
+for curve_key in ${!disk_group_@}; do
+  [[ "$curve_key" == *_disks ]] && frozen_identity+="|$curve_key=${!curve_key}"
+done
+frozen_id=$(fcp_frozen_identity "$frozen_identity")
+fcp_frozen_load "$frozen_state" "$frozen_id"
+
 # Whether the last controller write, and the last curve-state snapshot, failed.
 # Each is logged once per stretch, not every round.
 write_failing=0
@@ -75,6 +89,9 @@ publish_failing=0
 prev_log_state=""
 
 while true; do
+  # When this round began, for the frozen-sensor gap below.
+  fcp_frozen_clock
+  frozen_round_start=$fcp_frozen_now
   # ===== Read every source first, outside the curve-state lock =====
   # A slow or stalled sensor (a drive that does not answer smartctl, an aux
   # tool that hangs) must not keep a manual Run from the lock. Each source is
@@ -262,6 +279,26 @@ while true; do
   fcp_track_missing "$SECONDS" "${unread[@]}"
   if (( ${#fcp_missing_overdue[@]} )); then
     fcp_notify_missing "$custom" "/var/tmp/${plugin}/sensor_missing_${custom}" "${fcp_missing_overdue[@]}"
+  fi
+
+  # Sensors that read the same for hours while another source of this fan
+  # moved: shown on the settings page, and warned about once if switched on.
+  frozen_readings=()
+  (( cpu_sampled && cpu_usable )) && frozen_readings+=("cpu|$cpu_temp|1")
+  while IFS= read -r reading; do
+    [[ -n "$reading" ]] && frozen_readings+=("$reading|1")
+  done <<< "$aux_readings"
+  for g in "${!fcp_disk_temps[@]}"; do
+    frozen_readings+=("disk:$g|${fcp_disk_temps[$g]}|0")
+  done
+  fcp_frozen_clock
+  frozen_now=$fcp_frozen_now
+  fcp_frozen_gap "$tick" $(( frozen_now - frozen_round_start ))
+  fcp_track_frozen "$frozen_now" "$fcp_frozen_gap_seconds" "${frozen_readings[@]}"
+  fcp_frozen_save "$frozen_state" "$frozen_id"
+  fcp_frozen_publish "$frozen_found"
+  if (( ${#fcp_frozen_found[@]} )); then
+    fcp_notify_frozen "$custom" "$frozen_sent" "$frozen_now" "${fcp_frozen_found[@]}"
   fi
 
   sleep "$tick"

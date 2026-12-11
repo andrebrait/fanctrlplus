@@ -28,7 +28,7 @@ if [[ "\$1" == -x && "\$2" == emhttpd ]]; then [[ -e $tmp/emhttpd_up ]]; exit; f
 exec /usr/bin/pgrep "\$@"
 EOF
 chmod +x "$tmp/loop.sh" "$tmp/notify" "$tmp/bin/"*
-export PATH="$tmp/bin:$PATH" fcp_notify_bin="$tmp/notify" fcp_bios_mode_dir="$tmp/modes"
+export PATH="$tmp/bin:$PATH" fcp_notify_bin="$tmp/notify" fcp_bios_mode_dir="$tmp/modes" fcp_frozen_dir="$tmp/var/frozen"
 
 rc="$tmp/rc.fanctrlplus2"
 sed -e "s#^cfg_path=.*#cfg_path=$tmp/cfg#" \
@@ -215,6 +215,14 @@ echo 5 > "$tmp/hw/pwm1_enable"
 touch "$tmp/run/fanctrlplus2_A.pid"
 "$rc" stop >/dev/null 2>&1
 expect_equal '1 5' "$(cat "$tmp/hw/pwm1_enable") $(head -n1 "$tmp/modes/"* 2>/dev/null)" "Stop must keep the mode of a controller it sets to 50% first."
+
+# ===== Start drops the frozen-sensor files of fans no configuration names =====
+reset
+touch "$tmp/emhttpd_up"
+mkdir -p "$tmp/var/frozen"
+for f in A.state A.sent Gone.state Gone.found Gone.sent; do touch "$tmp/var/frozen/$f"; done
+"$rc" start >/dev/null 2>&1
+expect_equal 'A.sent A.state' "$(cd "$tmp/var/frozen" && echo *)" "Start must drop the frozen-sensor files of a deleted fan and keep those of a configured one."
 
 if (( failures )); then
   printf '%d rc boot test(s) failed\n' "$failures" >&2
